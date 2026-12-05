@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="es">
+<head>
+    <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+    <title>@ViewData["Title"] · EurekaBank</title>
+    <link rel="stylesheet" href="~/css/estilos.css" asp-append-version="true">
+    @RenderSection("Styles", required: false)
+</head>
+<body>
+    @if (Context.Session.GetString("clienteId") is not null)
+    {
+        <header class="topbar">
+            <a class="brand" href="/dashboard">Eureka<span>Bank</span></a>
+            <nav><a href="/dashboard">Inicio</a><a href="/cuentas">Cuentas</a><a href="/movimientos">Movimientos</a>
+                <a href="/conversion">Conversión</a><a href="/pago-qr">Pagar QR</a><a href="/pagos/historial">Pagos QR</a><a href="/agencias">Agencias</a>
+                <form action="/logout" method="post">@Html.AntiForgeryToken()<button class="link-button" type="submit">Salir</button></form>
+            </nav>
+        </header>
+        <main class="container">@RenderBody()</main>
+        <footer>Prototipo académico · Las operaciones son simuladas y no procesan dinero real.</footer>
+    }
+    else { @RenderBody() }
+    @await RenderSectionAsync("Scripts", required: false)
+</body>
+</html>

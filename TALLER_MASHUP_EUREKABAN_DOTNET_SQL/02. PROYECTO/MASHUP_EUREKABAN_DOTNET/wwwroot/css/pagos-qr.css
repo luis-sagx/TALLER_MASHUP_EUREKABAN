@@ -1,0 +1,86 @@
+/* Módulo Pagos QR. Usa las variables y clases de estilos.css; aquí solo lo propio del módulo. */
+
+.qr-panel { max-width: 560px; }
+
+.qr-reader { margin-bottom: 16px; }
+.qr-reader img { display: inline; } /* iconos de html5-qrcode */
+
+.qr-manual { margin-top: 8px; }
+.qr-manual summary { cursor: pointer; font-weight: 700; color: var(--green); }
+
+.qr-comercio {
+    margin-bottom: 8px;
+    padding: 18px 20px;
+    border-radius: 14px;
+    background: var(--mint);
+}
+.qr-comercio p { margin: 0; }
+.qr-comercio .eyebrow { margin-bottom: 6px; }
+.qr-comercio-nombre { font-size: 1.35rem; font-weight: 800; letter-spacing: -.02em; }
+
+.qr-acciones {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 18px;
+    margin-top: 8px;
+}
+
+.qr-comprobante { margin: 0 auto; text-align: center; }
+.qr-monto {
+    margin: 12px 0 0;
+    font-size: clamp(2rem, 5vw, 2.6rem);
+    font-weight: 800;
+    letter-spacing: -.03em;
+    font-variant-numeric: tabular-nums;
+}
+
+.qr-datos {
+    display: grid;
+    grid-template-columns: auto 1fr;
+    gap: 10px 18px;
+    margin: 22px 0 18px;
+    padding-top: 18px;
+    border-top: 1px solid var(--line);
+    text-align: left;
+    font-size: .92rem;
+}
+.qr-datos dt { color: var(--muted); }
+.qr-datos dd { margin: 0; text-align: right; overflow-wrap: anywhere; }
+
+/* Pagos recibidos (admin) */
+.qr-resumen {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 18px;
+}
+.qr-resumen .panel { margin: 0; }
+.qr-resumen .eyebrow { margin: 0; }
+.qr-cifra { margin: 4px 0 0; font-size: 1.7rem; font-weight: 800; letter-spacing: -.03em; font-variant-numeric: tabular-nums; }
+@media (max-width: 760px) { .qr-resumen { grid-template-columns: 1fr; } }
+
+/* Panel del admin en el dashboard */
+.qr-galeria {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+    gap: 18px;
+}
+.qr-tarjeta {
+    margin: 0;
+    padding: 16px;
+    border: 1px solid var(--line);
+    border-radius: 14px;
+    text-align: center;
+}
+.qr-tarjeta img { display: block; margin: 0 auto 10px; max-width: 100%; height: auto; image-rendering: pixelated; }
+.qr-tarjeta figcaption { display: grid; gap: 4px; }
+.qr-tarjeta .qr-mono { overflow-wrap: anywhere; }
+
+.qr-mono { font-family: ui-monospace, "Cascadia Mono", Consolas, monospace; font-size: .85rem; }
+.qr-num { text-align: right; font-variant-numeric: tabular-nums; }
+
+@media print {
+    .topbar, footer, .qr-no-imprimir { display: none !important; }
+    body { background: #fff; }
+    .qr-comprobante { box-shadow: none; border: 0; }
+}

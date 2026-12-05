@@ -1,0 +1,5 @@
+@model string
+@{ ViewData["Title"] = "No se realizó el pago"; }
+@section Styles { <link rel="stylesheet" href="/css/pagos-qr.css"> }
+<section class="page-heading"><p class="eyebrow">PAGOS QR</p><h1>No se realizó el pago</h1></section>
+<section class="panel qr-panel"><div class="alert error" role="alert">@Model</div><div class="qr-acciones"><a class="text-link" href="/pagos/historial">Ver historial</a><a class="button primary" href="/pago-qr">Escanear de nuevo</a></div></section>
