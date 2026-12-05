@@ -1,0 +1,80 @@
+<?xml version="1.0" encoding="UTF-8"?>
+
+<persistence xmlns="https://jakarta.ee/xml/ns/persistence"
+             xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+             xsi:schemaLocation="
+             https://jakarta.ee/xml/ns/persistence
+             https://jakarta.ee/xml/ns/persistence/persistence_3_1.xsd"
+             version="3.1">
+
+    <persistence-unit name="EurekaBankPU"
+                      transaction-type="RESOURCE_LOCAL">
+
+        <provider>org.hibernate.jpa.HibernatePersistenceProvider</provider>
+
+        <class>ec.edu.monster.model.Cliente</class>
+        <class>ec.edu.monster.model.Usuario</class>
+        <class>ec.edu.monster.model.Cuenta</class>
+        <class>ec.edu.monster.model.Movimiento</class>
+        <!-- Parte 2: Pagos QR -->
+        <class>ec.edu.monster.model.Establecimiento</class>
+        <class>ec.edu.monster.model.CodigoQR</class>
+        <class>ec.edu.monster.model.Pago</class>
+        <!-- Parte 3: Agencias -->
+        <class>ec.edu.monster.model.Agencia</class>
+
+        <properties>
+
+            <property name="jakarta.persistence.jdbc.driver"
+                      value="com.mysql.cj.jdbc.Driver"/>
+
+            <!--
+                NO poner credenciales reales aquí (el repo es compartido).
+                JpaUtil reemplaza estos valores con las variables de entorno
+                (o propiedades -D de la JVM): EUREKA_DB_URL, EUREKA_DB_USER, EUREKA_DB_PASSWORD
+            -->
+            <property name="jakarta.persistence.jdbc.url"
+                      value="jdbc:mysql://ENDPOINT:3306/eurekabank_db?useSSL=true&amp;fallbackToSystemKeyStore=false&amp;serverTimezone=UTC"/>
+
+            <property name="jakarta.persistence.jdbc.user"
+                      value="USUARIO_DB"/>
+
+            <property name="jakarta.persistence.jdbc.password"
+                      value="CONTRASENA_DB"/>
+
+            <property name="hibernate.dialect"
+                      value="org.hibernate.dialect.MySQLDialect"/>
+
+            <!--
+                Payara 7 crea por su cuenta una EntityManagerFactory con este archivo al desplegar
+                (Payara 6 no lo hacía). Esa copia usa los valores de arriba (ENDPOINT...), no las
+                variables de entorno, así que aquí NO se valida el esquema ni se consulta la BD:
+                JpaUtil activa hbm2ddl.auto=validate y el acceso a metadatos en la EMF que usa la app.
+            -->
+            <property name="hibernate.hbm2ddl.auto"
+                      value="none"/>
+
+            <property name="hibernate.boot.allow_jdbc_metadata_access"
+                      value="false"/>
+
+            <!-- Sin mejora de bytecode: en Payara 7 provoca ClassCircularityError al desplegar. -->
+            <property name="hibernate.enhancer.enableDirtyTracking"
+                      value="false"/>
+
+            <property name="hibernate.enhancer.enableLazyInitialization"
+                      value="false"/>
+
+            <property name="hibernate.enhancer.enableAssociationManagement"
+                      value="false"/>
+
+            <property name="hibernate.show_sql"
+                      value="true"/>
+
+            <property name="hibernate.format_sql"
+                      value="true"/>
+
+        </properties>
+
+    </persistence-unit>
+
+</persistence>

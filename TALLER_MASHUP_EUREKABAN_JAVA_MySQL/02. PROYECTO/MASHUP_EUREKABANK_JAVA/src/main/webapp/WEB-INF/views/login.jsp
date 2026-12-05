@@ -1,0 +1,5 @@
+<%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" %>
+<!doctype html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Ingresar · EurekaBank</title><link rel="stylesheet" href="${pageContext.request.contextPath}/css/estilos.css"></head><body class="login-page">
+<main class="login-card"><a class="brand" href="${pageContext.request.contextPath}/login">Eureka<span>Bank</span></a><p class="eyebrow">BANCA DIGITAL</p><h1>Inicia sesión</h1><p class="muted">Consulta tus cuentas y movimientos.</p>
+<% if(request.getAttribute("error")!=null) { %><div class="alert error"><%= request.getAttribute("error") %></div><% } %>
+<form action="${pageContext.request.contextPath}/login" method="post" class="stack"><label>Usuario<input name="username" autocomplete="username" required maxlength="50"></label><label>Contraseña<input type="password" name="password" autocomplete="current-password" required></label><button class="button primary full" type="submit">Ingresar</button></form><p class="small muted">Prototipo académico de EurekaBank.</p></main></body></html>
