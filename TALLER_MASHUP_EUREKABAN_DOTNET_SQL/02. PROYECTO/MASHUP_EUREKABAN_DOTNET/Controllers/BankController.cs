@@ -6,7 +6,7 @@ using Microsoft.AspNetCore.Mvc;
 namespace MashupDotnet.Controllers;
 
 [Route("")]
-public sealed class BankController(BankRepository bank, AgencyRepository agencies, ConversionService conversion) : Controller
+public sealed class BankController(BankRepository bank, AgencyRepository agencies, ConversionService conversion, ILogger<BankController> logger) : Controller
 {
     private long? ClienteId => long.TryParse(HttpContext.Session.GetString("clienteId"), out var id) ? id : null;
     private bool EsAdmin => HttpContext.Session.GetString("rol") == "ADMIN";
@@ -51,7 +51,7 @@ public sealed class BankController(BankRepository bank, AgencyRepository agencie
             await bank.OperarCuentaAsync(cuentaId, ClienteId.Value, monto, tipo == "DEPOSITO", ct);
             return Redirect($"/cuentas?resultado={(tipo == "DEPOSITO" ? "deposito" : "retiro")}");
         }
-        catch (Exception ex) when (ex is ArgumentException or InvalidOperationException or MySqlConnector.MySqlException)
+        catch (Exception ex) when (ex is ArgumentException or InvalidOperationException or Microsoft.Data.SqlClient.SqlException)
         { return Redirect("/cuentas?resultado=error"); }
     }
 
@@ -86,7 +86,11 @@ public sealed class BankController(BankRepository bank, AgencyRepository agencie
     {
         Response.Headers.CacheControl = "no-cache";
         try { return Json(await agencies.ListarDisponiblesAsync(ct)); }
-        catch { return StatusCode(500, new { error = "No fue posible consultar las agencias" }); }
+        catch (Exception ex)
+        {
+            logger.LogError(ex, "Error al consultar las agencias");
+            return StatusCode(500, new { error = "No fue posible consultar las agencias" });
+        }
     }
 
     private static readonly string[] Monedas = ["USD", "EUR", "GBP", "CAD", "JPY", "CHF", "AUD"];

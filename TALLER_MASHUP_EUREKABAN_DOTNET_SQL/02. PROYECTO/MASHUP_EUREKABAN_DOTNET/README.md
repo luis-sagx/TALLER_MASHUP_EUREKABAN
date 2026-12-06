@@ -1,26 +1,59 @@
 # EurekaBank en .NET
 
-Versión ASP.NET Core MVC del proyecto Java EurekaBank. Conserva las tablas MySQL y reutiliza los estilos y scripts web originales.
+Versión ASP.NET Core MVC del proyecto Java EurekaBank, migrada a **SQL Server (Amazon RDS for SQL Server)**. Usa `Microsoft.Data.SqlClient` y reutiliza los estilos y scripts web originales.
 
-## Configurar MySQL
+## Configurar SQL Server
 
-La aplicación no crea ni modifica el esquema. Si la base todavía no existe, ejecutar en MySQL los scripts copiados a `database/` en el mismo orden documentado en `EUREKABANK/README.md`.
+### 1. Credenciales (`.env`)
 
-En Visual Studio, configurar el secreto `ConnectionStrings:EurekaBank` (clic derecho al proyecto → **Administrar secretos de usuario**) con:
+Crear un archivo `.env` junto a `MashupDotnet.csproj` (ya está en `.gitignore`, no se sube al repositorio):
+
+```env
+EUREKA_DB_HOST=tu-instancia.xxxxxx.us-east-2.rds.amazonaws.com
+EUREKA_DB_PORT=1433
+EUREKA_DB_NAME=eurekabank_db
+EUREKA_DB_USER=admin
+EUREKA_DB_PASSWORD=tu_clave
+```
+
+El `.env` tiene prioridad sobre las variables de entorno de Windows (las `EUREKA_DB_*` del proyecto Java apuntan a MySQL); si no hay `.env`, se usan las variables del sistema. Como alternativa se puede definir la cadena completa `ConnectionStrings:EurekaBank` en *User Secrets* (clic derecho al proyecto → **Administrar secretos de usuario**):
 
 ```json
 {
   "ConnectionStrings": {
-    "EurekaBank": "Server=HOST;Port=3306;Database=eurekabank_db;User ID=eureka_app;Password=CLAVE;SslMode=Preferred;"
+    "EurekaBank": "Server=HOST,1433;Database=eurekabank_db;User ID=admin;Password=CLAVE;Encrypt=True;TrustServerCertificate=True;"
   }
 }
 ```
 
-También carga un `.env` en la carpeta `MashupDotnet` (o el `.env` hermano de `EUREKABANK`) y acepta las variables de proceso existentes del proyecto Java: `EUREKA_DB_URL` (`jdbc:mysql://HOST:3306/eurekabank_db?...`), `EUREKA_DB_USER` y `EUREKA_DB_PASSWORD`. Las variables del sistema tienen prioridad sobre `.env`. No copiar credenciales al repositorio.
+La conexión va cifrada con TLS. Se confía en el certificado de RDS (`TrustServerCertificate`); para validarlo, instalar el bundle de certificados de RDS en Windows y poner `EUREKA_DB_TRUST_CERT=false`.
+
+### 2. Red en AWS
+
+En la instancia RDS: **Public access = Yes** y, en su **Security Group**, una regla de entrada *MSSQL (TCP 1433)* desde tu IP (`Mi IP`).
+
+### 3. Crear la base de datos
+
+La aplicación no crea ni modifica el esquema. Los scripts T-SQL de `database/` se ejecutan en este orden: `01_schema`, `02_datos_prueba`, (`03_usuario_app`, opcional), `04_pagos_qr`, `05_datos_qr`, `06_agencias`, `07_cuenta_admin`.
+
+Con el script incluido, que lee el `.env`:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File database\ejecutar_scripts.ps1          # prueba la conexión
+powershell -ExecutionPolicy Bypass -File database\ejecutar_scripts.ps1 -Crear   # crea BD, tablas y datos
+```
+
+`-Crear` necesita el usuario maestro (`admin`) en el `.env`: `eureka_app` solo tiene permisos de lectura/escritura de datos. Después de crear la base y ejecutar `03_usuario_app.sql` (con una clave propia que no se sube al repositorio), poner `eureka_app` en el `.env`.
+
+O abriéndolos en SSMS / Azure Data Studio y ejecutándolos en orden (están en UTF-8 con BOM para conservar las tildes).
+
+Usuarios de prueba: `jperez` / `Eureka123*`, `mlopez` / `Eureka123*`, `admin` / `Admin123*`.
+
+Diferencias principales respecto a MySQL: `IDENTITY` en lugar de `AUTO_INCREMENT`, `BIT` en lugar de `BOOLEAN`, `DATETIME2` en lugar de `TIMESTAMP`, `NVARCHAR` para texto, `TOP (1)` en lugar de `LIMIT 1` y `WITH (UPDLOCK, ROWLOCK)` en lugar de `FOR UPDATE`.
 
 ## Ejecutar
 
-Seleccionar `MashupDotnet` como proyecto de inicio y usar **F5**. Requiere acceso de red a MySQL y a Frankfurter, OSRM y Leaflet/QR scanner para sus mashups externos. La cámara del lector QR requiere `localhost` o HTTPS.
+Seleccionar `MashupDotnet` como proyecto de inicio y usar **F5**. Requiere acceso de red a SQL Server y a Frankfurter, OSRM y Leaflet/QR scanner para sus mashups externos. La cámara del lector QR requiere `localhost` o HTTPS.
 
 ## Funcionalidades migradas
 
