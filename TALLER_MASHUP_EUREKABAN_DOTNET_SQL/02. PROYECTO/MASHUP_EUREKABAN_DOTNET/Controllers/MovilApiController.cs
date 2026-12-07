@@ -3,6 +3,7 @@ using MashupDotnet.Repositories;
 using MashupDotnet.Services;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.Filters;
+using QRCoder;
 
 namespace MashupDotnet.Controllers;
 
@@ -128,6 +129,36 @@ public sealed partial class MovilApiController(
         HttpContext.Session.SetString("pago:" + clave, token);
         var e = codigo.Establecimiento;
         return Ok(new { token, claveIdempotencia = clave, establecimiento = new { nombre = e.Nombre, ruc = e.Ruc, direccion = e.Direccion } });
+    }
+
+    /// <summary>QR vigentes de los comercios (solo ADMIN), como el panel web, con la imagen PNG en Base64.</summary>
+    [HttpGet("qr/codigos")]
+    public async Task<IActionResult> CodigosQr(CancellationToken ct)
+    {
+        if (ClienteId is null) return NoAutenticado();
+        if (!EsAdmin) return Error(StatusCodes.Status403Forbidden, "Solo el administrador puede ver los códigos QR de los comercios.");
+        var lista = new List<object>();
+        foreach (var c in await bank.ListarCodigosQrVigentesAsync(ct))
+        {
+            byte[]? imagen = null;
+            try { imagen = await qr.ObtenerImagenAsync(c.Id, ct); }
+            catch (InvalidOperationException) { /* sin EUREKA_PUBLIC_BASE_URL: se usa el formato propio */ }
+            imagen ??= ImagenQr("EUREKABANK|PAY|" + c.Token);
+            lista.Add(new
+            {
+                id = c.Id, token = c.Token,
+                establecimiento = new { nombre = c.NombreEstablecimiento, ruc = c.Ruc, direccion = (string?)null },
+                imagen = Convert.ToBase64String(imagen)
+            });
+        }
+        return Ok(lista);
+    }
+
+    private static byte[] ImagenQr(string contenido)
+    {
+        using var generador = new QRCodeGenerator();
+        using var datos = generador.CreateQrCode(contenido, QRCodeGenerator.ECCLevel.Q);
+        return new PngByteQRCode(datos).GetGraphic(10);
     }
 
     [HttpPost("pagos")]

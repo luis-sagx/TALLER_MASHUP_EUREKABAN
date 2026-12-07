@@ -21,6 +21,9 @@ public sealed record Conversion(decimal ImporteOriginal, string MonedaOrigen, de
 
 public sealed record Establecimiento(string Nombre, string Ruc, string? Direccion);
 
+/// <summary>Código QR vigente de un comercio (solo ADMIN); Imagen = PNG en Base64.</summary>
+public sealed record CodigoQr(long Id, string Token, Establecimiento Establecimiento, string Imagen);
+
 /// <summary>QR validado por el servidor, con la clave de idempotencia para confirmar el pago.</summary>
 public sealed record QrValidado(string Token, string ClaveIdempotencia, Establecimiento Establecimiento);
 
@@ -104,6 +107,9 @@ public static class EurekaApi
             new { token = qr.Token, cuentaId, importe, claveIdempotencia = qr.ClaveIdempotencia });
 
     public static Task<List<Pago>> Pagos() => Llamar<List<Pago>>(HttpMethod.Get, "pagos");
+
+    /// <summary>Códigos QR de los comercios para mostrarlos al cliente (solo ADMIN).</summary>
+    public static Task<List<CodigoQr>> CodigosQr() => Llamar<List<CodigoQr>>(HttpMethod.Get, "qr/codigos");
 
     // ---------------------------------------------------------------- HTTP
 

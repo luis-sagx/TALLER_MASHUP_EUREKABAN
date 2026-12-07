@@ -12,6 +12,7 @@ Cliente móvil Android (.NET MAUI, páginas en C#) del Mashup EurekaBank. Consum
 | Conversión | Saldo de una cuenta en otra moneda. | `GET /conversion` → **Frankfurter** |
 | Pagar con QR | Escanea el QR con la cámara (ZXing.Net.Maui) o escribe el token; valida, elige la cuenta y paga. | `GET /qr`, `POST /pagos` |
 | Mis pagos / Pagos recibidos | Comprobantes del cliente; el admin ve los pagos recibidos de todos. | `GET /pagos` |
+| Inicio (admin) | Muestra los códigos QR de los comercios, como el panel web, para que otro celular los escanee y pague. | `GET /qr/codigos` |
 | Agencias | Mapa con la ubicación del teléfono, agencias ordenadas por distancia y la mejor ruta. | `/api/agencias` + **Leaflet/OpenStreetMap** + **OSRM** |
 
 El QR se acepta en cualquiera de sus formatos: `EUREKABANK|PAY|<token>`, el enlace público `.../pago/qr?token=<token>` o el token solo.

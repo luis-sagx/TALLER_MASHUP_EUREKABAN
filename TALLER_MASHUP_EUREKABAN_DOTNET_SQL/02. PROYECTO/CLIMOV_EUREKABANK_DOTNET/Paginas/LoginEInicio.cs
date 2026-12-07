@@ -67,6 +67,41 @@ public sealed class LoginPage : ContentPage
 
 public sealed class InicioPage : ContentPage
 {
+    private readonly VerticalStackLayout _codigosQr = new() { Spacing = 10 };
+
+    /// <summary>Igual que el panel web del administrador: los QR que el cliente escanea para pagar al comercio.</summary>
+    private async Task CargarCodigosQr()
+    {
+        _codigosQr.Children.Add(Ui.Seccion("Códigos QR de los comercios"));
+        _codigosQr.Children.Add(Ui.Texto("El cliente escanea estos códigos desde Pagar con QR para pagar al comercio.", 13, color: Ui.Gris));
+        var cargando = new ActivityIndicator { IsRunning = true, Color = Ui.Verde };
+        _codigosQr.Children.Add(cargando);
+        try
+        {
+            var codigos = await EurekaApi.CodigosQr();
+            if (codigos.Count == 0) _codigosQr.Children.Add(Ui.Aviso("No hay códigos QR activos."));
+            foreach (var c in codigos)
+            {
+                var bytes = Convert.FromBase64String(c.Imagen);
+                var imagen = new Image
+                {
+                    Source = ImageSource.FromStream(() => new MemoryStream(bytes)), WidthRequest = 240, HeightRequest = 240,
+                    BackgroundColor = Colors.White, HorizontalOptions = LayoutOptions.Center, Aspect = Aspect.AspectFit
+                };
+                _codigosQr.Children.Add(Ui.Tarjeta(imagen, Ui.Texto(c.Establecimiento.Nombre, 16, true),
+                    Ui.Texto("RUC " + c.Establecimiento.Ruc, 13, color: Ui.Gris),
+                    new Label { Text = c.Token, FontSize = 12, FontFamily = "monospace", TextColor = Ui.Tinta }));
+            }
+        }
+        catch (ApiException e)
+        {
+            if (e.SesionExpirada) { App.IrAlLogin(); return; }
+            _codigosQr.Children.Add(Ui.Aviso(e.Message, true));
+        }
+        catch (FormatException) { _codigosQr.Children.Add(Ui.Aviso("No se pudo leer la imagen del código QR.", true)); }
+        finally { _codigosQr.Children.Remove(cargando); }
+    }
+
     public InicioPage()
     {
         Title = "EurekaBank";
@@ -85,6 +120,7 @@ public sealed class InicioPage : ContentPage
             ("Agencias", "Mapa y mejor ruta", "⌖", () => new AgenciasPage()),
         ];
 
+        if (admin) _ = CargarCodigosQr();
         var grilla = new Grid { ColumnDefinitions = { new(GridLength.Star), new(GridLength.Star) }, ColumnSpacing = 12, RowSpacing = 12 };
         for (var i = 0; i < opciones.Length; i++)
         {
@@ -111,6 +147,7 @@ public sealed class InicioPage : ContentPage
                 {
                     Ui.Texto("Hola, " + (usuario?.Nombre ?? ""), 24, true),
                     Ui.Texto((admin ? "Administrador · " : "Cliente · ") + usuario?.Username, 14, color: Ui.Gris),
+                    _codigosQr,
                     grilla
                 }
             }
