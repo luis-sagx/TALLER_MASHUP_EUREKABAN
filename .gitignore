@@ -1,0 +1,51 @@
+# Credenciales y configuración local
+.env
+.env.*
+!.env.example
+!.env.*.example
+*.local.properties
+secrets.json
+secrets.*.json
+
+# Certificados y llaves privadas
+*.pem
+*.key
+*.p12
+*.pfx
+
+# Java / Maven
+**/target/
+**/build/
+**/out/
+
+# .NET
+**/bin/
+**/obj/
+**/TestResults/
+.vs/
+
+# IDEs
+.idea/
+*.iml
+.classpath
+.project
+.settings/
+nbproject/private/
+nbactions.xml
+.vscode/
+
+# Logs y cobertura
+*.log
+**/coverage/
+**/TestResults/
+
+# Respaldos y bases de datos locales
+*.bak
+*.dump
+*.sqlite
+*.sqlite3
+
+# Archivos del sistema operativo
+.DS_Store
+Thumbs.db
+Desktop.ini

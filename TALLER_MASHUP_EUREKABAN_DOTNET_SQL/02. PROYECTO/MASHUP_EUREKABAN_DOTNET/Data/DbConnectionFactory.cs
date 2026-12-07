@@ -1,4 +1,4 @@
-using MySqlConnector;
+using Microsoft.Data.SqlClient;
 using System.Text;
 
 namespace MashupDotnet.Data;
@@ -14,49 +14,27 @@ public sealed class DbConnectionFactory
         _dotenv = LoadDotEnv(environment.ContentRootPath);
     }
 
-    public MySqlConnection Create()
+    public SqlConnection Create()
     {
-        var direct = _configuration.GetConnectionString("EurekaBank");
-        if (!string.IsNullOrWhiteSpace(direct)) return new MySqlConnection(direct);
-
-        // Reuses the Java variables from the process environment or its .env file.
-        var jdbc = Value("EUREKA_DB_URL");
-        if (!string.IsNullOrWhiteSpace(jdbc))
-        {
-            var address = jdbc.StartsWith("jdbc:", StringComparison.OrdinalIgnoreCase) ? jdbc[5..] : jdbc;
-            var uri = new Uri(address);
-            var builder = new MySqlConnectionStringBuilder
-            {
-                Server = uri.Host,
-                Port = uri.IsDefaultPort ? 3306u : (uint)uri.Port,
-                Database = uri.AbsolutePath.Trim('/'),
-                UserID = Value("EUREKA_DB_USER") ?? string.Empty,
-                Password = Value("EUREKA_DB_PASSWORD") ?? string.Empty,
-                SslMode = MySqlSslMode.Preferred,
-                ConnectionTimeout = 10,
-                DefaultCommandTimeout = 15
-            };
-            return new MySqlConnection(builder.ConnectionString);
-        }
+        var configured = _configuration.GetConnectionString("EurekaBank") ?? Value("EUREKA_DB_CONNECTION");
+        if (!string.IsNullOrWhiteSpace(configured)) return new SqlConnection(configured);
 
         var host = Value("EUREKA_DB_HOST");
-        if (!string.IsNullOrWhiteSpace(host))
-        {
-            var builder = new MySqlConnectionStringBuilder
-            {
-                Server = host,
-                Port = uint.TryParse(Value("EUREKA_DB_PORT"), out var port) ? port : 3306,
-                Database = Value("EUREKA_DB_NAME") ?? "eurekabank_db",
-                UserID = Value("EUREKA_DB_USER") ?? string.Empty,
-                Password = Value("EUREKA_DB_PASSWORD") ?? string.Empty,
-                SslMode = MySqlSslMode.Preferred,
-                ConnectionTimeout = 10,
-                DefaultCommandTimeout = 15
-            };
-            return new MySqlConnection(builder.ConnectionString);
-        }
+        if (string.IsNullOrWhiteSpace(host))
+            throw new InvalidOperationException("No se encontró configuración de SQL Server. Configure ConnectionStrings:EurekaBank o EUREKA_DB_HOST, EUREKA_DB_PORT, EUREKA_DB_NAME, EUREKA_DB_USER y EUREKA_DB_PASSWORD en el entorno o en .env.");
 
-        throw new InvalidOperationException("No se encontró configuración de MySQL. Configure ConnectionStrings:EurekaBank, las variables EUREKA_DB_* o un archivo .env con EUREKA_DB_URL, EUREKA_DB_USER y EUREKA_DB_PASSWORD.");
+        var builder = new SqlConnectionStringBuilder
+        {
+            DataSource = $"{host},{(uint.TryParse(Value("EUREKA_DB_PORT"), out var port) ? port : 1433)}",
+            InitialCatalog = Value("EUREKA_DB_NAME") ?? "eurekabank_db",
+            UserID = Value("EUREKA_DB_USER") ?? string.Empty,
+            Password = Value("EUREKA_DB_PASSWORD") ?? string.Empty,
+            Encrypt = true,
+            TrustServerCertificate = false,
+            ConnectTimeout = 15,
+            PersistSecurityInfo = false
+        };
+        return new SqlConnection(builder.ConnectionString);
     }
 
     private string? Value(string key) =>
@@ -69,7 +47,6 @@ public sealed class DbConnectionFactory
         if (!string.IsNullOrWhiteSpace(configuredPath))
             candidates.Add(Path.IsPathRooted(configuredPath) ? configuredPath : Path.Combine(contentRoot, configuredPath));
         candidates.Add(Path.Combine(contentRoot, ".env"));
-        candidates.Add(Path.GetFullPath(Path.Combine(contentRoot, "..", "EUREKABANK", ".env")));
         candidates.Add(Path.Combine(Environment.CurrentDirectory, ".env"));
 
         foreach (var path in candidates.Distinct(StringComparer.OrdinalIgnoreCase))

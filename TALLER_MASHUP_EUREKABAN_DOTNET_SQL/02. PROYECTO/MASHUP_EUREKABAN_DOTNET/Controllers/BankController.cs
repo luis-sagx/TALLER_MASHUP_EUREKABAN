@@ -1,6 +1,7 @@
 using MashupDotnet.Models;
 using MashupDotnet.Repositories;
 using MashupDotnet.Services;
+using Microsoft.Data.SqlClient;
 using Microsoft.AspNetCore.Mvc;
 
 namespace MashupDotnet.Controllers;
@@ -51,7 +52,7 @@ public sealed class BankController(BankRepository bank, AgencyRepository agencie
             await bank.OperarCuentaAsync(cuentaId, ClienteId.Value, monto, tipo == "DEPOSITO", ct);
             return Redirect($"/cuentas?resultado={(tipo == "DEPOSITO" ? "deposito" : "retiro")}");
         }
-        catch (Exception ex) when (ex is ArgumentException or InvalidOperationException or MySqlConnector.MySqlException)
+        catch (Exception ex) when (ex is ArgumentException or InvalidOperationException or SqlException)
         { return Redirect("/cuentas?resultado=error"); }
     }
 

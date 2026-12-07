@@ -1,6 +1,6 @@
 // =====================================================================
 // EurekaBank - Mashup de agencias y mejor ruta (Parte 3 del taller)
-// Integra: Geolocation API (navegador) + /api/agencias (MySQL vía Java)
+// Integra: Geolocation API (navegador) + /api/agencias (SQL Server vía ASP.NET Core)
 //          + OSRM (rutas) + Leaflet/OpenStreetMap (mapa).
 // =====================================================================
 (function () {
@@ -152,7 +152,7 @@
     mapa.on('click', e => fijarUbicacion([e.latlng.lat, e.latlng.lng], 'manual'));
 
     // ------------------------------------------------------------------
-    // 3. Agencias desde MySQL (servicio REST de EurekaBank)
+    // 3. Agencias desde SQL Server (servicio REST de EurekaBank)
     // ------------------------------------------------------------------
     async function cargarAgencias() {
         try {

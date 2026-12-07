@@ -1,6 +1,6 @@
 using MashupDotnet.Data;
 using MashupDotnet.Models;
-using MySqlConnector;
+using Microsoft.Data.SqlClient;
 
 namespace MashupDotnet.Repositories;
 
@@ -9,7 +9,7 @@ public sealed class AgencyRepository(DbConnectionFactory connections)
     public async Task<List<AgenciaDto>> ListarDisponiblesAsync(CancellationToken ct = default)
     {
         await using var db = connections.Create(); await db.OpenAsync(ct);
-        await using var cmd = new MySqlCommand("""
+        await using var cmd = new SqlCommand("""
             SELECT id_agencia,codigo,nombre,direccion,ciudad,provincia,telefono,correo,latitud,longitud,horario,servicios,estado
             FROM agencias WHERE estado='ACTIVA' AND latitud BETWEEN -90 AND 90 AND longitud BETWEEN -180 AND 180
             ORDER BY nombre

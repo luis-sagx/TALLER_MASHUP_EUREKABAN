@@ -1,6 +1,6 @@
 using MashupDotnet.Data;
 using MashupDotnet.Models;
-using MySqlConnector;
+using Microsoft.Data.SqlClient;
 using QRCoder;
 
 namespace MashupDotnet.Repositories;
@@ -10,11 +10,11 @@ public sealed class QrRepository(DbConnectionFactory connections)
     public async Task<CodigoQr?> BuscarVigenteAsync(string token, CancellationToken ct = default)
     {
         await using var db = connections.Create(); await db.OpenAsync(ct);
-        await using var cmd = new MySqlCommand("""
-            SELECT q.id_qr,q.id_establecimiento,q.token,q.estado,q.fecha_expiracion,
+        await using var cmd = new SqlCommand("""
+            SELECT TOP (1) q.id_qr,q.id_establecimiento,q.token,q.estado,q.fecha_expiracion,
                    e.nombre,e.ruc,e.direccion,e.telefono,e.correo,e.id_cuenta_receptora,e.estado AS establecimiento_estado
             FROM codigos_qr q JOIN establecimientos e ON e.id_establecimiento=q.id_establecimiento
-            WHERE q.token=@token LIMIT 1
+            WHERE q.token=@token
             """, db);
         cmd.Parameters.AddWithValue("@token", token);
         await using var r = await cmd.ExecuteReaderAsync(ct);
@@ -30,7 +30,7 @@ public sealed class QrRepository(DbConnectionFactory connections)
     public async Task<byte[]?> ObtenerImagenAsync(long qrId, CancellationToken ct = default)
     {
         await using var db = connections.Create(); await db.OpenAsync(ct);
-        await using var cmd = new MySqlCommand("SELECT q.token FROM codigos_qr q JOIN establecimientos e ON e.id_establecimiento=q.id_establecimiento WHERE q.id_qr=@id AND q.estado='ACTIVO' AND e.estado='ACTIVO'", db);
+        await using var cmd = new SqlCommand("SELECT q.token FROM codigos_qr q JOIN establecimientos e ON e.id_establecimiento=q.id_establecimiento WHERE q.id_qr=@id AND q.estado='ACTIVO' AND e.estado='ACTIVO'", db);
         cmd.Parameters.AddWithValue("@id", qrId);
         var token = (string?)await cmd.ExecuteScalarAsync(ct);
         if (token is null) return null;
@@ -48,21 +48,21 @@ public sealed class QrRepository(DbConnectionFactory connections)
         await using var tx = await db.BeginTransactionAsync(ct);
         try
         {
-            await using (var duplicate = new MySqlCommand("SELECT COUNT(*) FROM pagos WHERE clave_idempotencia=@key", db, (MySqlTransaction)tx))
+            await using (var duplicate = new SqlCommand("SELECT COUNT(*) FROM pagos WHERE clave_idempotencia=@key", db, (SqlTransaction)tx))
             {
                 duplicate.Parameters.AddWithValue("@key", claveIdempotencia);
                 if (Convert.ToInt64(await duplicate.ExecuteScalarAsync(ct)) > 0) throw new InvalidOperationException("Este pago ya fue procesado anteriormente.");
             }
 
-            var qr = await GetQrInTransaction(db, (MySqlTransaction)tx, token, ct)
+            var qr = await GetQrInTransaction(db, (SqlTransaction)tx, token, ct)
                 ?? throw new ArgumentException("El código QR no existe, está inactivo o ha expirado.");
             var cuentaDestinoId = qr.Establecimiento.CuentaReceptoraId;
             if (cuentaOrigenId == cuentaDestinoId) throw new ArgumentException("Las cuentas no pueden ser iguales.");
 
             // Bloquea en orden ascendente para evitar deadlocks y relee los saldos dentro de la transacción.
             var firstId = Math.Min(cuentaOrigenId, cuentaDestinoId); var secondId = Math.Max(cuentaOrigenId, cuentaDestinoId);
-            var first = await LockAccount(db, (MySqlTransaction)tx, firstId, ct);
-            var second = await LockAccount(db, (MySqlTransaction)tx, secondId, ct);
+            var first = await LockAccount(db, (SqlTransaction)tx, firstId, ct);
+            var second = await LockAccount(db, (SqlTransaction)tx, secondId, ct);
             var origen = cuentaOrigenId == firstId ? first : second;
             var destino = cuentaDestinoId == firstId ? first : second;
             if (origen is null || destino is null) throw new ArgumentException("No se encontraron las cuentas.");
@@ -73,13 +73,13 @@ public sealed class QrRepository(DbConnectionFactory connections)
             if (origen.Value.Saldo < importe) throw new ArgumentException("Saldo insuficiente.");
 
             var salida = origen.Value.Saldo - importe; var entrada = destino.Value.Saldo + importe;
-            await UpdateSaldo(db, (MySqlTransaction)tx, cuentaOrigenId, salida, ct);
-            await UpdateSaldo(db, (MySqlTransaction)tx, cuentaDestinoId, entrada, ct);
+            await UpdateSaldo(db, (SqlTransaction)tx, cuentaOrigenId, salida, ct);
+            await UpdateSaldo(db, (SqlTransaction)tx, cuentaDestinoId, entrada, ct);
             var referencia = "EB-" + Guid.NewGuid();
-            await using (var insert = new MySqlCommand("""
+            await using (var insert = new SqlCommand("""
                 INSERT INTO pagos(referencia,id_cliente,id_cuenta_origen,id_establecimiento,id_qr,importe,moneda,estado,clave_idempotencia,fecha_pago)
                 VALUES(@ref,@cliente,@origen,@comercio,@qr,@importe,@moneda,'CONFIRMADO',@key,CURRENT_TIMESTAMP)
-                """, db, (MySqlTransaction)tx))
+                """, db, (SqlTransaction)tx))
             {
                 insert.Parameters.AddWithValue("@ref", referencia); insert.Parameters.AddWithValue("@cliente", clienteId);
                 insert.Parameters.AddWithValue("@origen", cuentaOrigenId); insert.Parameters.AddWithValue("@comercio", qr.EstablecimientoId);
@@ -87,25 +87,26 @@ public sealed class QrRepository(DbConnectionFactory connections)
                 insert.Parameters.AddWithValue("@moneda", origen.Value.Moneda); insert.Parameters.AddWithValue("@key", claveIdempotencia);
                 await insert.ExecuteNonQueryAsync(ct);
             }
-            await InsertMovimiento(db, (MySqlTransaction)tx, cuentaOrigenId, "PAGO_QR_SALIDA", importe, $"Pago QR a {qr.Establecimiento.Nombre}", salida, ct);
-            await InsertMovimiento(db, (MySqlTransaction)tx, cuentaDestinoId, "PAGO_QR_ENTRADA", importe, $"Pago recibido: {referencia}", entrada, ct);
+            await InsertMovimiento(db, (SqlTransaction)tx, cuentaOrigenId, "PAGO_QR_SALIDA", importe, $"Pago QR a {qr.Establecimiento.Nombre}", salida, ct);
+            await InsertMovimiento(db, (SqlTransaction)tx, cuentaDestinoId, "PAGO_QR_ENTRADA", importe, $"Pago recibido: {referencia}", entrada, ct);
             await tx.CommitAsync(ct);
             return referencia;
         }
-        catch (MySqlException ex) when (ex.Number == 1062)
+        catch (SqlException ex) when (ex.Number is 2601 or 2627)
         {
             await tx.RollbackAsync(ct); throw new InvalidOperationException("Este pago ya fue procesado anteriormente.", ex);
         }
         catch { await tx.RollbackAsync(ct); throw; }
     }
 
-    private static async Task<CodigoQr?> GetQrInTransaction(MySqlConnection db, MySqlTransaction tx, string token, CancellationToken ct)
+    private static async Task<CodigoQr?> GetQrInTransaction(SqlConnection db, SqlTransaction tx, string token, CancellationToken ct)
     {
-        await using var cmd = new MySqlCommand("""
+        await using var cmd = new SqlCommand("""
             SELECT q.id_qr,q.id_establecimiento,q.token,q.estado,q.fecha_expiracion,
                    e.nombre,e.ruc,e.direccion,e.telefono,e.correo,e.id_cuenta_receptora,e.estado AS establecimiento_estado
-            FROM codigos_qr q JOIN establecimientos e ON e.id_establecimiento=q.id_establecimiento
-            WHERE q.token=@token FOR UPDATE
+            FROM codigos_qr AS q WITH (UPDLOCK, ROWLOCK)
+            JOIN establecimientos AS e ON e.id_establecimiento=q.id_establecimiento
+            WHERE q.token=@token
             """, db, tx);
         cmd.Parameters.AddWithValue("@token", token);
         await using var r = await cmd.ExecuteReaderAsync(ct);
@@ -118,23 +119,23 @@ public sealed class QrRepository(DbConnectionFactory connections)
         return qr.Estado == "ACTIVO" && comercio.Estado == "ACTIVO" && (qr.FechaExpiracion is null || qr.FechaExpiracion > DateTime.Now) ? qr : null;
     }
 
-    private static async Task<(long ClienteId, decimal Saldo, string Moneda, string Estado)?> LockAccount(MySqlConnection db, MySqlTransaction tx, long id, CancellationToken ct)
+    private static async Task<(long ClienteId, decimal Saldo, string Moneda, string Estado)?> LockAccount(SqlConnection db, SqlTransaction tx, long id, CancellationToken ct)
     {
-        await using var cmd = new MySqlCommand("SELECT id_cliente,saldo,moneda,estado FROM cuentas WHERE id_cuenta=@id FOR UPDATE", db, tx);
+        await using var cmd = new SqlCommand("SELECT id_cliente,saldo,moneda,estado FROM cuentas WITH (UPDLOCK, ROWLOCK) WHERE id_cuenta=@id", db, tx);
         cmd.Parameters.AddWithValue("@id", id); await using var r = await cmd.ExecuteReaderAsync(ct);
         return await r.ReadAsync(ct) ? (r.GetInt64("id_cliente"), r.GetDecimal("saldo"), r.GetString("moneda"), r.GetString("estado")) : null;
     }
 
-    private static async Task UpdateSaldo(MySqlConnection db, MySqlTransaction tx, long id, decimal saldo, CancellationToken ct)
+    private static async Task UpdateSaldo(SqlConnection db, SqlTransaction tx, long id, decimal saldo, CancellationToken ct)
     {
-        await using var cmd = new MySqlCommand("UPDATE cuentas SET saldo=@saldo WHERE id_cuenta=@id", db, tx);
+        await using var cmd = new SqlCommand("UPDATE cuentas SET saldo=@saldo WHERE id_cuenta=@id", db, tx);
         cmd.Parameters.AddWithValue("@saldo", saldo); cmd.Parameters.AddWithValue("@id", id); await cmd.ExecuteNonQueryAsync(ct);
     }
 
-    private static async Task InsertMovimiento(MySqlConnection db, MySqlTransaction tx, long cuenta, string tipo, decimal importe,
+    private static async Task InsertMovimiento(SqlConnection db, SqlTransaction tx, long cuenta, string tipo, decimal importe,
         string descripcion, decimal saldo, CancellationToken ct)
     {
-        await using var cmd = new MySqlCommand("INSERT INTO movimientos(id_cuenta,tipo,valor,descripcion,saldo_resultante) VALUES(@cuenta,@tipo,@valor,@descripcion,@saldo)", db, tx);
+        await using var cmd = new SqlCommand("INSERT INTO movimientos(id_cuenta,tipo,valor,descripcion,saldo_resultante) VALUES(@cuenta,@tipo,@valor,@descripcion,@saldo)", db, tx);
         cmd.Parameters.AddWithValue("@cuenta", cuenta); cmd.Parameters.AddWithValue("@tipo", tipo); cmd.Parameters.AddWithValue("@valor", importe);
         cmd.Parameters.AddWithValue("@descripcion", descripcion); cmd.Parameters.AddWithValue("@saldo", saldo); await cmd.ExecuteNonQueryAsync(ct);
     }

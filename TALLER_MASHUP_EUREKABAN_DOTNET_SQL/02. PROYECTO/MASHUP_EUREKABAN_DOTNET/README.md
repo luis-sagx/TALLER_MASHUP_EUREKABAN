@@ -1,35 +1,49 @@
-# EurekaBank en .NET
+# EurekaBank en .NET + SQL Server
 
-Versión ASP.NET Core MVC del proyecto Java EurekaBank. Conserva las tablas MySQL y reutiliza los estilos y scripts web originales.
+Versión ASP.NET Core MVC del proyecto Java EurekaBank. Mantiene las rutas, reglas de negocio, tablas y recursos visuales; usa Microsoft.Data.SqlClient para Amazon RDS for SQL Server.
 
-## Configurar MySQL
+## Configurar la conexión
 
-La aplicación no crea ni modifica el esquema. Si la base todavía no existe, ejecutar en MySQL los scripts copiados a `database/` en el mismo orden documentado en `EUREKABANK/README.md`.
+El archivo `.env` va en la carpeta del proyecto (`MASHUP_EUREKABAN_DOTNET`) y puede usar estas variables:
 
-En Visual Studio, configurar el secreto `ConnectionStrings:EurekaBank` (clic derecho al proyecto → **Administrar secretos de usuario**) con:
-
-```json
-{
-  "ConnectionStrings": {
-    "EurekaBank": "Server=HOST;Port=3306;Database=eurekabank_db;User ID=eureka_app;Password=CLAVE;SslMode=Preferred;"
-  }
-}
+```dotenv
+EUREKA_DB_HOST=sqlserver.xxxxxxxxxxxxx.us-east-2.rds.amazonaws.com
+EUREKA_DB_PORT=1433
+EUREKA_DB_NAME=eurekabank_db
+EUREKA_DB_USER=eureka_app
+EUREKA_DB_PASSWORD=TU_CLAVE
 ```
 
-También carga un `.env` en la carpeta `MashupDotnet` (o el `.env` hermano de `EUREKABANK`) y acepta las variables de proceso existentes del proyecto Java: `EUREKA_DB_URL` (`jdbc:mysql://HOST:3306/eurekabank_db?...`), `EUREKA_DB_USER` y `EUREKA_DB_PASSWORD`. Las variables del sistema tienen prioridad sobre `.env`. No copiar credenciales al repositorio.
+El proyecto ya carga ese `.env`. La conexión se cifra con `Encrypt=True` y valida el certificado del servidor (`TrustServerCertificate=False`). También acepta `ConnectionStrings:EurekaBank` por User Secrets, con este formato:
+
+```text
+Server=HOST,1433;Initial Catalog=eurekabank_db;User ID=eureka_app;Password=TU_CLAVE;Encrypt=True;TrustServerCertificate=False;
+```
+
+No pongas comillas alrededor del host ni agregues `jdbc:mysql://`. El puerto SQL Server es `1433`. El `.env` está ignorado por Git; no subas la contraseña.
+
+## Preparar la base SQL Server
+
+La base debe llamarse `eurekabank_db`. Si el esquema aún no existe, ejecutar en SSMS/Azure Data Studio los scripts de `database/sqlserver/` en este orden:
+
+1. `01_schema.sql`
+2. `02_datos_prueba.sql`
+3. `03_pagos_qr_datos.sql`
+4. `04_agencias.sql`
+
+Los scripts `database/*.sql` de la carpeta superior son la versión antigua para MySQL; no los ejecutes en SQL Server. Los scripts de `database/sqlserver/` crean las tablas equivalentes y datos de demostración. Necesitarás permisos de creación de tablas para inicializar la base. Si `eureka_app` solo tiene permisos de uso, pide al administrador de SQL Server que ejecute esos scripts y luego usa `eureka_app` para la aplicación.
 
 ## Ejecutar
 
-Seleccionar `MashupDotnet` como proyecto de inicio y usar **F5**. Requiere acceso de red a MySQL y a Frankfurter, OSRM y Leaflet/QR scanner para sus mashups externos. La cámara del lector QR requiere `localhost` o HTTPS.
+Abre `MashupDotnet.slnx`, selecciona el proyecto como inicio y pulsa **F5**. Requiere acceso al endpoint RDS por TCP/1433 y acceso a Frankfurter, OSRM, Leaflet y al lector QR para los mashups externos. La cámara requiere `localhost` o HTTPS.
 
-## Funcionalidades migradas
+## Funcionalidades
 
-- Inicio y cierre de sesión con los hashes BCrypt y roles actuales.
-- Dashboard y consultas de cuentas y movimientos.
-- Depósitos y retiros simulados con registro transaccional de movimientos.
-- Conversión informativa de saldos con Frankfurter.
-- Escaneo manual o con cámara, confirmación, pago QR transaccional/idempotente, comprobante imprimible e historial.
-- Panel admin de QR y pagos recibidos; imágenes QR PNG.
-- Mapa de agencias y endpoint público `/api/agencias`, geolocalización, selección por cercanía y rutas alternativas OSRM.
+- Inicio de sesión BCrypt y roles CLIENTE/ADMIN.
+- Dashboard, cuentas, depósitos/retiros simulados y movimientos.
+- Conversión informativa con Frankfurter.
+- Escaneo/ingreso de token QR, autorización de pago atómica e idempotente, historial y comprobante imprimible.
+- Panel admin de códigos QR, pagos recibidos e imágenes PNG.
+- Agencias, endpoint público `/api/agencias`, geolocalización y rutas OSRM.
 
-Las rutas conservan las URLs del proyecto Java. Los CSS `estilos.css`, `pagos-qr.css`, `mapa.css` y `mapa.js` se mantienen idénticos a los originales.
+Las rutas conservan las URLs del proyecto Java. Los archivos `estilos.css`, `pagos-qr.css`, `mapa.css` y `mapa.js` se mantienen iguales a los originales.
