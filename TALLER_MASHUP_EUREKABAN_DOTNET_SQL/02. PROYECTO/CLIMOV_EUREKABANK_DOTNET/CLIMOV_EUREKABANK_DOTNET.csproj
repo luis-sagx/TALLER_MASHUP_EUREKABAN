@@ -25,21 +25,8 @@
   </ItemGroup>
   <ItemGroup>
     <PackageReference Include="Microsoft.Maui.Controls" Version="10.0.110" />
-    <PackageReference Include="ZXing.Net.Maui.Controls" Version="0.10.4" />
-  </ItemGroup>
-  <!-- CameraX 1.4.2 (dependencia de ZXing.Net.Maui 0.10.4) se cierra en Android 15+ con
-       "Dynamic range profile cannot be converted to a DynamicRange object: 8192"; 1.5.3 lo corrige. -->
-  <ItemGroup>
-    <PackageReference Include="Xamarin.AndroidX.Camera.Core" Version="1.5.3.1" />
-    <PackageReference Include="Xamarin.AndroidX.Camera.Camera2" Version="1.5.3.1" />
-    <PackageReference Include="Xamarin.AndroidX.Camera.Lifecycle" Version="1.5.3.1" />
-    <PackageReference Include="Xamarin.AndroidX.Camera.View" Version="1.5.3.1" />
-    <!-- CameraX 1.5 sube Activity/Fragment/Lifecycle/SavedState: se alinean sus paquetes Ktx (evita NU1608). -->
-    <PackageReference Include="Xamarin.AndroidX.Activity.Ktx" Version="1.12.4.1" />
-    <PackageReference Include="Xamarin.AndroidX.Fragment.Ktx" Version="1.8.9.2" />
-    <PackageReference Include="Xamarin.AndroidX.Lifecycle.Runtime.Ktx" Version="2.10.0.2" />
-    <PackageReference Include="Xamarin.AndroidX.Lifecycle.Runtime.Ktx.Android" Version="2.10.0.2" />
-    <PackageReference Include="Xamarin.AndroidX.Lifecycle.ViewModel.Ktx" Version="2.10.0.2" />
-    <PackageReference Include="Xamarin.AndroidX.SavedState.SavedState.Ktx" Version="1.4.0.2" />
+    <!-- Solo decodificación del QR (ZXing.Net puro). La foto la toma la app de cámara del teléfono:
+         el visor CameraX de ZXing.Net.Maui cerraba la app en Android recientes (DynamicRange 8192). -->
+    <PackageReference Include="ZXing.Net" Version="0.16.11" />
   </ItemGroup>
 </Project>

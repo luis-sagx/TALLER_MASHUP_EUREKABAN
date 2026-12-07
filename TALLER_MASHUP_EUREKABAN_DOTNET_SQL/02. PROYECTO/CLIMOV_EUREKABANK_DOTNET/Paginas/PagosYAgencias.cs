@@ -1,15 +1,15 @@
 using System.Globalization;
 using ClimovEurekaBank.Api;
-using ZXing.Net.Maui;
-using ZXing.Net.Maui.Controls;
 
 namespace ClimovEurekaBank.Paginas;
 
 /// <summary>Pago con QR: escanear (cámara) o escribir el token, validar en el servidor y confirmar el pago.</summary>
 public sealed class PagarQrPage : ContentPage
 {
-    private readonly Entry _token = new() { Placeholder = "Token del QR (3f1c9a2e-5b7d-…)", Keyboard = Keyboard.Plain };
-    private readonly VerticalStackLayout _mensajes = new() { Spacing = 8 };
+    // Cada pantalla crea sus propios controles: en Android una vista no puede estar en dos
+    // layouts a la vez ("The specified child already has a parent").
+    private Entry _token = NuevoCampoToken();
+    private VerticalStackLayout _mensajes = new() { Spacing = 8 };
     private QrValidado? _qr;
     private List<Cuenta> _cuentas = [];
     private bool _trabajando;
@@ -21,11 +21,19 @@ public sealed class PagarQrPage : ContentPage
         MostrarEscaneo();
     }
 
+    private static Entry NuevoCampoToken() => new() { Placeholder = "Token del QR (3f1c9a2e-5b7d-…)", Keyboard = Keyboard.Plain };
+
     private void MostrarEscaneo()
     {
         _qr = null;
+        var mensajesPrevios = _mensajes.Children.ToList();
+        _token = new Entry { Placeholder = _token.Placeholder, Keyboard = Keyboard.Plain, Text = _token.Text };
+        _mensajes = new VerticalStackLayout { Spacing = 8 };
+        foreach (var m in mensajesPrevios.OfType<Border>()) if (m.Content is Label l) _mensajes.Children.Add(Ui.Aviso(l.Text, l.TextColor == Ui.Rojo));
         var escanear = Ui.Boton("Escanear con la cámara");
-        escanear.Clicked += async (_, _) => await Escanear();
+        escanear.Clicked += async (_, _) => await Escanear(galeria: false);
+        var galeria = Ui.Boton("Elegir imagen del QR", primario: false);
+        galeria.Clicked += async (_, _) => await Escanear(galeria: true);
         var continuar = Ui.Boton("Continuar", primario: false);
         continuar.Clicked += async (_, _) => await Validar(_token.Text);
         Content = new ScrollView
@@ -35,24 +43,67 @@ public sealed class PagarQrPage : ContentPage
                 Padding = 16, Spacing = 12,
                 Children =
                 {
-                    Ui.Texto("Escanea el código QR del comercio con la cámara o escribe su token.", 14, color: Ui.Gris),
-                    escanear, Ui.Seccion("O ingresa el código manualmente"), Ui.Campo(_token), continuar, _mensajes
+                    Ui.Texto("Toma una foto al código QR del comercio (que salga completo y enfocado), elige una imagen o escribe su token.", 14, color: Ui.Gris),
+                    escanear, galeria, Ui.Seccion("O ingresa el código manualmente"), Ui.Campo(_token), continuar, _mensajes
                 }
             }
         };
     }
 
-    private async Task Escanear()
+    /// <summary>
+    /// Toma una foto con la app de cámara del teléfono (o elige una imagen) y lee el QR con ZXing.Net.
+    /// No se usa un visor de cámara dentro de la app: CameraX se cerraba en Android recientes.
+    /// </summary>
+    private async Task Escanear(bool galeria)
     {
-        if (await Permissions.RequestAsync<Permissions.Camera>() != PermissionStatus.Granted)
+        if (_trabajando) return;
+        _mensajes.Children.Clear();
+        try
         {
-            Mensaje("Se necesita permiso de cámara para escanear. También puedes escribir el token.", true);
-            return;
+            FileResult? foto;
+            if (galeria)
+            {
+                var fotos = await MediaPicker.Default.PickPhotosAsync(new MediaPickerOptions { Title = "Imagen del código QR", SelectionLimit = 1 });
+                foto = fotos?.FirstOrDefault();
+            }
+            else
+            {
+                if (!MediaPicker.Default.IsCaptureSupported) { Mensaje("Este teléfono no tiene cámara. Elige una imagen o escribe el token.", true); return; }
+                if (await Permissions.RequestAsync<Permissions.Camera>() != PermissionStatus.Granted)
+                {
+                    Mensaje("Se necesita permiso de cámara para escanear. También puedes elegir una imagen o escribir el token.", true);
+                    return;
+                }
+                foto = await MediaPicker.Default.CapturePhotoAsync(new MediaPickerOptions { Title = "Código QR del comercio" });
+            }
+            if (foto is null) return;   // el usuario canceló
+
+            _trabajando = true;
+            Mensaje("Leyendo el código QR…", false);
+            byte[] bytes;
+            await using (var flujo = await foto.OpenReadAsync())
+            using (var memoria = new MemoryStream())
+            {
+                await flujo.CopyToAsync(memoria);
+                bytes = memoria.ToArray();
+            }
+            var texto = await Task.Run(() => LectorQr.Leer(bytes));
+            _trabajando = false;
+            _mensajes.Children.Clear();
+            if (texto is null)
+            {
+                Mensaje("No se encontró un código QR en la imagen. Acércate, que el código salga completo, enfocado y sin reflejos.", true);
+                return;
+            }
+            _token.Text = texto;
+            await Validar(texto);
         }
-        var escaner = new EscanerPage();
-        await Navigation.PushModalAsync(escaner);
-        var texto = await escaner.Resultado;
-        if (texto is not null) { _token.Text = texto; await Validar(texto); }
+        catch (Exception e) when (e is FeatureNotSupportedException or PermissionException or FeatureNotEnabledException)
+        {
+            _trabajando = false;
+            _mensajes.Children.Clear();
+            Mensaje("No se pudo abrir la cámara. Elige una imagen o escribe el token del QR.", true);
+        }
     }
 
     private async Task Validar(string? contenido)
@@ -74,6 +125,7 @@ public sealed class PagarQrPage : ContentPage
 
     private void MostrarConfirmacion(QrValidado qr)
     {
+        _mensajes = new VerticalStackLayout { Spacing = 8 };
         var cuenta = Ui.Selector("Cuenta de origen");
         foreach (var c in _cuentas) cuenta.Items.Add($"{c.Tipo} {c.NumeroCuenta} · {Ui.Dinero(c.Saldo, c.Moneda)}");
         if (_cuentas.Count > 0) cuenta.SelectedIndex = 0;
@@ -124,47 +176,6 @@ public sealed class PagarQrPage : ContentPage
         if (!e.SesionExpirada) return false;
         App.IrAlLogin();
         return true;
-    }
-}
-
-/// <summary>Cámara con el lector QR de ZXing.Net.Maui. Devuelve el texto del primer QR detectado.</summary>
-public sealed class EscanerPage : ContentPage
-{
-    private readonly TaskCompletionSource<string?> _resultado = new();
-    private readonly CameraBarcodeReaderView _camara;
-    public Task<string?> Resultado => _resultado.Task;
-
-    public EscanerPage()
-    {
-        BackgroundColor = Colors.Black;
-        _camara = new CameraBarcodeReaderView
-        {
-            Options = new BarcodeReaderOptions { Formats = BarcodeFormat.QrCode, AutoRotate = true, Multiple = false },
-            IsDetecting = true
-        };
-        _camara.BarcodesDetected += (_, e) =>
-        {
-            var texto = e.Results.FirstOrDefault()?.Value;
-            if (string.IsNullOrEmpty(texto) || _resultado.Task.IsCompleted) return;
-            _camara.IsDetecting = false;
-            MainThread.BeginInvokeOnMainThread(async () => { _resultado.TrySetResult(texto); await Navigation.PopModalAsync(); });
-        };
-        var cancelar = Ui.Boton("Cancelar", primario: false);
-        cancelar.Margin = 24;
-        cancelar.Clicked += async (_, _) => { _resultado.TrySetResult(null); await Navigation.PopModalAsync(); };
-
-        var grid = new Grid { RowDefinitions = { new(GridLength.Auto), new(GridLength.Star), new(GridLength.Auto) } };
-        grid.Add(new Label { Text = "Apunta al código QR del comercio", TextColor = Colors.White, FontSize = 17, Padding = 20,
-            HorizontalTextAlignment = TextAlignment.Center }, 0, 0);
-        grid.Add(_camara, 0, 1);
-        grid.Add(cancelar, 0, 2);
-        Content = grid;
-    }
-
-    protected override bool OnBackButtonPressed()
-    {
-        _resultado.TrySetResult(null);
-        return base.OnBackButtonPressed();
     }
 }
 

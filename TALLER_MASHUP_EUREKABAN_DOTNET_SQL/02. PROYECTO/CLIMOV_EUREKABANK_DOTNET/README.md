@@ -10,7 +10,7 @@ Cliente móvil Android (.NET MAUI, páginas en C#) del Mashup EurekaBank. Consum
 | Cuentas | Saldos, depósitos y retiros simulados. | `GET /cuentas`, `POST /operacion` |
 | Movimientos | Historial de transacciones. | `GET /movimientos` |
 | Conversión | Saldo de una cuenta en otra moneda. | `GET /conversion` → **Frankfurter** |
-| Pagar con QR | Escanea el QR con la cámara (ZXing.Net.Maui) o escribe el token; valida, elige la cuenta y paga. | `GET /qr`, `POST /pagos` |
+| Pagar con QR | Toma la foto del QR con la app de cámara del teléfono o elige una imagen (se lee con ZXing.Net), o escribe el token; valida, elige la cuenta y paga. | `GET /qr`, `POST /pagos` |
 | Mis pagos / Pagos recibidos | Comprobantes del cliente; el admin ve los pagos recibidos de todos. | `GET /pagos` |
 | Inicio (admin) | Muestra los códigos QR de los comercios, como el panel web, para que otro celular los escanee y pague. | `GET /qr/codigos` |
 | Agencias | Mapa con la ubicación del teléfono, agencias ordenadas por distancia y la mejor ruta. | `/api/agencias` + **Leaflet/OpenStreetMap** + **OSRM** |
@@ -44,7 +44,7 @@ QR de prueba: `3f1c9a2e-5b7d-4e8a-9c6f-1a2b3c4d5e6f` (activo), `...000000000001`
 ## Estructura
 
 ```
-├── App.cs, MauiProgram.cs        Arranque (NavigationPage) y registro del lector ZXing
+├── App.cs, MauiProgram.cs        Arranque (NavigationPage)
 ├── Api/EurekaApi.cs              Cliente HTTP, modelos, cookie de sesión y cabecera X-EurekaBank-Client
 ├── Paginas/                      Login, inicio, cuentas, movimientos, conversión, pago QR, historial, agencias
 ├── Resources/Raw/mapa_agencias.html   Mapa (Leaflet + OSM + OSRM), compartido con el CLIMOV Java

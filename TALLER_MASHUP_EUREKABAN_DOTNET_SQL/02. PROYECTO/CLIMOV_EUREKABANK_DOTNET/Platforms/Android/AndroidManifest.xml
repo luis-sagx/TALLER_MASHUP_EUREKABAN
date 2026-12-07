@@ -7,6 +7,10 @@
   <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
   <uses-feature android:name="android.hardware.camera" android:required="false" />
   <uses-feature android:name="android.hardware.location" android:required="false" />
+  <!-- Android 11+: permite encontrar la app de cámara para tomar la foto del QR. -->
+  <queries>
+    <intent><action android:name="android.media.action.IMAGE_CAPTURE" /></intent>
+  </queries>
   <!-- usesCleartextTraffic: el servidor ASP.NET Core de desarrollo responde por HTTP (puerto 5288). -->
   <application android:allowBackup="false" android:icon="@mipmap/appicon" android:roundIcon="@mipmap/appicon_round"
                android:label="EurekaBank .NET" android:usesCleartextTraffic="true" />
