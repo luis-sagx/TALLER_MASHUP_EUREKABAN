@@ -70,6 +70,14 @@ tienen prioridad sobre el `.env` (orden: `-D` → variable de entorno → `.env`
 | `EUREKA_DB_USER` | `eureka_app` |
 | `EUREKA_DB_PASSWORD` | la clave que pusieron en `03_usuario_app.sql` |
 
+Para que la cámara del teléfono abra la confirmación de pago, agrega también la URL pública del túnel al `.env`:
+
+```env
+EUREKA_PUBLIC_BASE_URL=https://recycled-facedown-traction.ngrok-free.dev
+```
+
+El QR codifica `EUREKA_PUBLIC_BASE_URL` + el contexto de despliegue de Payara + `/pago/qr?token=...`. Si ngrok cambia de dirección, actualiza el `.env`, recompila y vuelve a desplegar para que Payara lea el valor nuevo. Si el cliente no inició sesión, después del login volverá a la confirmación del pago.
+
 > `fallbackToSystemKeyStore=false` es obligatorio en Payara: sin él, el driver envía a MySQL el
 > certificado de cliente del keystore de Payara y la conexión TLS falla con `SSLHandshakeException: unknown_ca`.
 

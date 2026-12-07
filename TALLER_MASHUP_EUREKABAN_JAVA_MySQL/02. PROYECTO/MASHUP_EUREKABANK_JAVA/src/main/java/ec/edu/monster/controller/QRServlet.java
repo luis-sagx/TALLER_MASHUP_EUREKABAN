@@ -33,7 +33,13 @@ public class QRServlet extends ServletBase {
             return;
         }
 
-        Optional<byte[]> imagen = qrService.generarImagen(idQR);
+        Optional<byte[]> imagen;
+        try {
+            imagen = qrService.generarImagen(idQR, request.getContextPath());
+        } catch (IllegalArgumentException | IllegalStateException e) {
+            response.sendError(HttpServletResponse.SC_SERVICE_UNAVAILABLE, e.getMessage());
+            return;
+        }
         if (imagen.isEmpty()) {
             response.sendError(HttpServletResponse.SC_NOT_FOUND);
             return;

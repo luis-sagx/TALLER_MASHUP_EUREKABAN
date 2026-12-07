@@ -9,6 +9,8 @@ import jakarta.servlet.annotation.WebServlet;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
+import java.net.URLEncoder;
+import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -29,7 +31,12 @@ public class PagoQRServlet extends ServletBase {
 
         Long clienteId = SesionUtil.clienteAutenticado(request);
         if (clienteId == null) {
-            response.sendRedirect(request.getContextPath() + "/login");
+            String destino = request.getRequestURI().substring(request.getContextPath().length());
+            if (request.getQueryString() != null && !request.getQueryString().isBlank()) {
+                destino += "?" + request.getQueryString();
+            }
+            response.sendRedirect(request.getContextPath() + "/login?returnUrl="
+                + URLEncoder.encode(destino, StandardCharsets.UTF_8));
             return;
         }
 

@@ -8,9 +8,6 @@ import java.time.LocalDateTime;
 @Table(name = "codigos_qr")
 public class CodigoQR {
 
-    /** Prefijo del contenido del QR: EUREKABANK|PAY|<token>. */
-    public static final String PREFIJO = "EUREKABANK|PAY|";
-
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     @Column(name = "id_qr")
@@ -46,11 +43,6 @@ public class CodigoQR {
     public boolean estaVigente() {
         return "ACTIVO".equals(estado)
             && (fechaExpiracion == null || fechaExpiracion.isAfter(Tiempo.ahora()));
-    }
-
-    /** Texto que se codifica en la imagen QR. */
-    public String getContenido() {
-        return PREFIJO + token;
     }
 
     public Long getIdQR() {

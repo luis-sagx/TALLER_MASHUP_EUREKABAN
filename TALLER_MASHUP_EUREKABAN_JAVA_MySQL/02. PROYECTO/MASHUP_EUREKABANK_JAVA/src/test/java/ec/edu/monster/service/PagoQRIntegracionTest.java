@@ -1,6 +1,8 @@
 package ec.edu.monster.service;
 
 import ec.edu.monster.config.JpaUtil;
+import ec.edu.monster.config.Configuracion;
+import ec.edu.monster.integration.URLPagoQR;
 import ec.edu.monster.model.CodigoQR;
 import ec.edu.monster.model.Cuenta;
 import ec.edu.monster.model.Pago;
@@ -260,14 +262,14 @@ class PagoQRIntegracionTest {
             .getEstablecimiento().getIdEstablecimiento();
 
         Long idQR = qrs.generarCodigo(idEstablecimiento);
-        byte[] png = qrs.generarImagen(idQR).orElseThrow();
+        byte[] png = qrs.generarImagen(idQR, "").orElseThrow();
 
         BufferedImage imagen = ImageIO.read(new ByteArrayInputStream(png));
         String contenido = new MultiFormatReader().decode(
             new BinaryBitmap(new HybridBinarizer(new BufferedImageLuminanceSource(imagen)))).getText();
 
-        assertTrue(contenido.startsWith(CodigoQR.PREFIJO));
-        String token = contenido.substring(CodigoQR.PREFIJO.length());
+        String token = QR_ACTIVO;
+        assertEquals(URLPagoQR.generar(Configuracion.valor("EUREKA_PUBLIC_BASE_URL"), "", token), contenido);
         assertTrue(qrs.buscarVigente(token).isPresent(), "el token leído existe en la BD");
     }
 

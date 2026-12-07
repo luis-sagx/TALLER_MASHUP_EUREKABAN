@@ -1,7 +1,9 @@
 package ec.edu.monster.service;
 
 import ec.edu.monster.config.JpaUtil;
+import ec.edu.monster.config.Configuracion;
 import ec.edu.monster.integration.QRGenerator;
+import ec.edu.monster.integration.URLPagoQR;
 import ec.edu.monster.model.CodigoQR;
 import ec.edu.monster.model.Establecimiento;
 import ec.edu.monster.repository.CodigoQRRepository;
@@ -77,9 +79,14 @@ public class QRService {
     }
 
     /** Imagen PNG del QR, o vacío si no existe o no está activo. */
-    public Optional<byte[]> generarImagen(Long idQR) {
+    public Optional<byte[]> generarImagen(Long idQR, String contexto) {
+        String urlBase = Configuracion.valor("EUREKA_PUBLIC_BASE_URL");
+        if (urlBase == null) {
+            throw new IllegalStateException(
+                "Configure EUREKA_PUBLIC_BASE_URL en el archivo .env con la URL pública del túnel.");
+        }
         return repositorio.buscarPorId(idQR)
             .filter(qr -> ACTIVO.equals(qr.getEstado()))
-            .map(qr -> generador.generarQR(qr.getContenido()));
+            .map(qr -> generador.generarQR(URLPagoQR.generar(urlBase, contexto, qr.getToken())));
     }
 }
