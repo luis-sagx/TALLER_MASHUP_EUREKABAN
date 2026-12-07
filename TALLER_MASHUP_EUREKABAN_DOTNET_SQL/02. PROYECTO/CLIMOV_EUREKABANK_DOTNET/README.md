@@ -26,14 +26,14 @@ El QR se acepta en cualquiera de sus formatos: `EUREKABANK|PAY|<token>`, el enla
    ```
 
 2. Abrir `CLIMOV_EUREKABANK_DOTNET.csproj` en **Visual Studio 2026** y ejecutar en un emulador Android (`10.0.2.2:5288` es el PC visto desde el emulador).
-   Por consola (indicando dónde está el Android SDK):
+   Para generar un **APK instalable** (copiarlo al celular e instalarlo) hay que usar **Release**: el APK de Debug no incluye el código de la app (Visual Studio lo despliega aparte) y se cierra al abrirlo.
 
    ```
-   dotnet build -p:AndroidSdkDirectory=%LOCALAPPDATA%\Android\Sdk
+   dotnet publish -f net10.0-android -c Release -p:AndroidSdkDirectory=%LOCALAPPDATA%\Android\Sdk -o publicado
    ```
 
-   APK: `bin/Debug/net10.0-android/ec.edu.monster.climov.eurekabank.dotnet-Signed.apk`.
-3. Para un **celular real** en la misma red Wi-Fi: `dotnet build -p:ServerUrl=http://192.168.1.50:5288 ...` y permitir el puerto 5288 en el Firewall de Windows.
+   APK: `publicado/ec.edu.monster.climov.eurekabank.dotnet-Signed.apk` (sirve para emulador y celular).
+3. Para un **celular real** en la misma red Wi-Fi, agregar la IP del PC: `-p:ServerUrl=http://192.168.1.50:5288`, y permitir el puerto 5288 en el Firewall de Windows.
 
 Usuarios de prueba: `jperez` / `Eureka123*`, `mlopez` / `Eureka123*`, `admin` / `Admin123*`.
 QR de prueba: `3f1c9a2e-5b7d-4e8a-9c6f-1a2b3c4d5e6f` (activo), `...000000000001` (inactivo), `...000000000002` (expirado).
