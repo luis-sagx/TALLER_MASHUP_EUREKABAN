@@ -68,6 +68,7 @@ public static class EurekaApi
     static EurekaApi()
     {
         Http.DefaultRequestHeaders.Add("X-EurekaBank-Client", "movil");
+        Http.DefaultRequestHeaders.Add("ngrok-skip-browser-warning", "true");   // túnel ngrok gratuito: evita su página de aviso
         Http.DefaultRequestHeaders.Accept.ParseAdd("application/json");
     }
 

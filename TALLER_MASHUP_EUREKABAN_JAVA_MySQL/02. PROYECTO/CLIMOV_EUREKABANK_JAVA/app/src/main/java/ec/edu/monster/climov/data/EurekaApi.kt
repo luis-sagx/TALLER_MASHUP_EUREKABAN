@@ -107,6 +107,7 @@ object EurekaApi {
         val peticion = Request.Builder()
             .url(url)
             .header("X-EurekaBank-Client", "movil")
+            .header("ngrok-skip-browser-warning", "true")   // túnel ngrok gratuito: evita su página de aviso
             .header("Accept", "application/json")
             .method(metodo, if (metodo == "POST") gson.toJson(cuerpo ?: emptyMap<String, Any>()).toRequestBody(json) else null)
             .build()
