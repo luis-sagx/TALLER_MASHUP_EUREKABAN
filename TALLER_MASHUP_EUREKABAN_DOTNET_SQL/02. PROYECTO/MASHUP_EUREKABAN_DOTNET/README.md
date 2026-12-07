@@ -80,3 +80,22 @@ Seleccionar `MashupDotnet` como proyecto de inicio y usar **F5**. Requiere acces
 - Mapa de agencias y endpoint público `/api/agencias`, geolocalización, selección por cercanía y rutas alternativas OSRM.
 
 Las rutas conservan las URLs del proyecto Java. Los CSS `estilos.css`, `pagos-qr.css`, `mapa.css` y `mapa.js` se mantienen idénticos a los originales.
+
+## API REST para el cliente móvil
+
+La app móvil `../CLIMOV_EUREKABANK_DOTNET` consume JSON en `http://localhost:5288/api/movil` (`Controllers/MovilApiController.cs` (perfil de ejecución `movil`: `dotnet run --launch-profile movil`)). Usa la misma sesión (cookie) y las mismas reglas de negocio que la web. Toda petición debe llevar la cabecera `X-EurekaBank-Client: movil`, que además protege contra CSRF.
+
+| Método | Ruta | Descripción |
+|---|---|---|
+| POST | `/login` | `{username, password}` → `{nombre, username, rol}` |
+| POST | `/logout` | Cierra la sesión |
+| GET | `/cuentas` | Cuentas del cliente |
+| GET | `/movimientos` | Movimientos del cliente |
+| POST | `/operacion` | `{cuentaId, tipo: DEPOSITO\|RETIRO, monto}` |
+| GET | `/monedas` | Monedas de conversión |
+| GET | `/conversion?cuentaId=&moneda=` | Saldo convertido con Frankfurter |
+| GET | `/qr?contenido=` | Valida el texto del QR y emite la clave de idempotencia |
+| POST | `/pagos` | `{token, cuentaId, importe, claveIdempotencia}` → comprobante |
+| GET | `/pagos` | Historial (cliente) o pagos recibidos (admin) |
+
+Errores: `{"error": "mensaje"}` con 400 (datos), 401 (sin sesión), 403 (cuenta ajena), 404 (QR no vigente), 409 (pago ya procesado) o 502 (Frankfurter caído). Las agencias siguen en `GET /api/agencias` (público).

@@ -190,3 +190,22 @@ El servidor público de OSRM es de demostración: no garantiza disponibilidad ni
 ```bash
 ./mvnw clean package     # genera target/EurekaBankMashup.war para Payara 6
 ```
+
+## API REST para el cliente móvil
+
+La app móvil `../CLIMOV_EUREKABANK_JAVA` consume JSON en `http://localhost:8080/EurekaBankMashup/api/movil` (`controller/ApiMovilServlet.java`). Usa la misma sesión (cookie) y las mismas reglas de negocio que la web. Toda petición debe llevar la cabecera `X-EurekaBank-Client: movil`, que además protege contra CSRF.
+
+| Método | Ruta | Descripción |
+|---|---|---|
+| POST | `/login` | `{username, password}` → `{nombre, username, rol}` |
+| POST | `/logout` | Cierra la sesión |
+| GET | `/cuentas` | Cuentas del cliente |
+| GET | `/movimientos` | Movimientos del cliente |
+| POST | `/operacion` | `{cuentaId, tipo: DEPOSITO\|RETIRO, monto}` |
+| GET | `/monedas` | Monedas de conversión |
+| GET | `/conversion?cuentaId=&moneda=` | Saldo convertido con Frankfurter |
+| GET | `/qr?contenido=` | Valida el texto del QR y emite la clave de idempotencia |
+| POST | `/pagos` | `{token, cuentaId, importe, claveIdempotencia}` → comprobante |
+| GET | `/pagos` | Historial (cliente) o pagos recibidos (admin) |
+
+Errores: `{"error": "mensaje"}` con 400 (datos), 401 (sin sesión), 403 (cuenta ajena), 404 (QR no vigente), 409 (pago ya procesado) o 502 (Frankfurter caído). Las agencias siguen en `GET /api/agencias` (público).

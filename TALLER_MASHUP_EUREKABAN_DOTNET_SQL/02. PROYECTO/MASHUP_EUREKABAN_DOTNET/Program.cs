@@ -31,7 +31,8 @@ if (!app.Environment.IsDevelopment())
     app.UseHsts();
 }
 
-app.UseHttpsRedirection();
+// La app móvil llama por HTTP (http://10.0.2.2:5288 en el emulador): no redirigir /api a HTTPS.
+app.UseWhen(context => !context.Request.Path.StartsWithSegments("/api"), branch => branch.UseHttpsRedirection());
 app.UseStaticFiles();
 app.UseRouting();
 app.UseSession();

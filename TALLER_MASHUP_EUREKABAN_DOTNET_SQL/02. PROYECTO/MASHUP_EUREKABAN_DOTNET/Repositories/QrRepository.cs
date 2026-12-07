@@ -14,7 +14,8 @@ public sealed class QrRepository(BankDbContext db, DbConnectionFactory settings)
         var entity = await db.CodigosQr.AsNoTracking()
             .Include(x => x.Establecimiento)
             .FirstOrDefaultAsync(x => x.Token == token, ct);
-        return entity is null ? null : ToDomain(entity);
+        // Solo QR vigentes (pruebas QR03 inactivo y QR04 expirado).
+        return entity is null || !EstaVigente(entity) ? null : ToDomain(entity);
     }
 
     public async Task<byte[]?> ObtenerImagenAsync(long qrId, CancellationToken ct = default)

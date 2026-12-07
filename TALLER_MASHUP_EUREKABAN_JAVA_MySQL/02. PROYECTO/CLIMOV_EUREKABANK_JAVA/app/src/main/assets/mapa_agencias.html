@@ -1,0 +1,140 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1">
+<title>Agencias EurekaBank</title>
+<!-- Mashup móvil: Leaflet + OpenStreetMap (mapa), OSRM (rutas) y /api/agencias (EurekaBank). -->
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<style>
+  :root{--ink:#16261f;--muted:#68766f;--green:#0e805b;--mint:#e7f4ee;--line:#e1e9e4;--red:#a33b32}
+  *{box-sizing:border-box} html,body{margin:0;height:100%;font:15px/1.4 "Segoe UI",Roboto,Arial,sans-serif;color:var(--ink);background:#f5f8f6}
+  #mapa{height:52%;width:100%}
+  #panel{height:48%;overflow-y:auto;padding:12px 14px 20px}
+  .estado{padding:10px 12px;border-radius:10px;background:var(--mint);color:#086646;margin-bottom:10px;font-size:.9rem}
+  .estado.error{background:#fff0ee;color:var(--red)}
+  .ruta{border:1px solid var(--line);background:#fff;border-radius:14px;padding:12px 14px;margin-bottom:12px}
+  .ruta h2{font-size:1.05rem;margin:0 0 4px} .ruta .cifras{font-size:1.25rem;font-weight:700;color:var(--green)}
+  .alt{font-size:.85rem;color:var(--muted);margin-top:4px}
+  ol{margin:8px 0 0;padding-left:20px;font-size:.88rem;color:#34463e} ol li{margin:3px 0}
+  .agencia{display:flex;justify-content:space-between;gap:10px;align-items:center;background:#fff;border:1px solid var(--line);border-radius:12px;padding:10px 12px;margin:8px 0}
+  .agencia.sel{border-color:var(--green);box-shadow:0 0 0 2px #cceade}
+  .agencia b{display:block} .agencia small{color:var(--muted)}
+  .agencia button{border:0;border-radius:9px;background:var(--green);color:#fff;font-weight:700;padding:9px 12px}
+  h3{font-size:.78rem;letter-spacing:.12em;color:var(--green);margin:14px 0 4px}
+</style>
+</head>
+<body>
+<div id="mapa"></div>
+<div id="panel"><div id="estado" class="estado">Cargando agencias…</div><div id="ruta"></div><h3>AGENCIAS ACTIVAS</h3><div id="lista"></div></div>
+<script>
+  const QUITO = [-0.1807, -78.4678];
+  const OSRM = "https://router.project-osrm.org/route/v1/driving/";
+  let mapa, origen, marcadorOrigen, capaRutas, agencias = [], seleccionada = null;
+
+  function estado(texto, error) {
+    const e = document.getElementById("estado");
+    e.textContent = texto; e.className = "estado" + (error ? " error" : "");
+  }
+
+  function distanciaKm(a, b) {   // Haversine
+    const R = 6371, r = x => x * Math.PI / 180;
+    const dLat = r(b[0] - a[0]), dLon = r(b[1] - a[1]);
+    const h = Math.sin(dLat / 2) ** 2 + Math.cos(r(a[0])) * Math.cos(r(b[0])) * Math.sin(dLon / 2) ** 2;
+    return 2 * R * Math.asin(Math.sqrt(h));
+  }
+
+  function texto(s) { const d = document.createElement("div"); d.textContent = s ?? ""; return d.innerHTML; }
+
+  function fijarOrigen(latlng, mensaje) {
+    origen = latlng;
+    if (marcadorOrigen) marcadorOrigen.setLatLng(latlng);
+    else marcadorOrigen = L.circleMarker(latlng, { radius: 9, color: "#fff", weight: 3, fillColor: "#2563eb", fillOpacity: 1 })
+      .addTo(mapa).bindPopup("Tu ubicación");
+    agencias.forEach(a => a.km = distanciaKm(origen, [a.latitud, a.longitud]));
+    agencias.sort((x, y) => x.km - y.km);
+    pintarLista();
+    if (mensaje) estado(mensaje);
+    if (agencias.length) calcularRuta(seleccionada ?? agencias[0]);
+  }
+
+  function pintarLista() {
+    document.getElementById("lista").innerHTML = agencias.map((a, i) => `
+      <div class="agencia${a === seleccionada ? " sel" : ""}">
+        <div><b>${texto(a.nombre)}</b><small>${texto(a.direccion)} · ${a.km.toFixed(1)} km${i === 0 ? " · la más cercana" : ""}</small>
+        ${a.horario ? `<small><br>${texto(a.horario)}</small>` : ""}</div>
+        <button onclick="calcularRuta(agencias[${i}])">Ruta</button>
+      </div>`).join("");
+  }
+
+  async function calcularRuta(agencia) {
+    seleccionada = agencia; pintarLista();
+    const destino = [agencia.latitud, agencia.longitud];
+    document.getElementById("ruta").innerHTML = `<div class="ruta">Calculando ruta a <b>${texto(agencia.nombre)}</b>…</div>`;
+    try {
+      const url = `${OSRM}${origen[1]},${origen[0]};${destino[1]},${destino[0]}?overview=full&geometries=geojson&alternatives=3&steps=true`;
+      const r = await fetch(url);
+      if (!r.ok) throw new Error("OSRM " + r.status);
+      const datos = await r.json();
+      if (datos.code !== "Ok" || !datos.routes.length) throw new Error("Sin rutas");
+      // Mejor ruta = menor tiempo estimado; las demás se muestran como alternativas.
+      const rutas = [...datos.routes].sort((a, b) => a.duration - b.duration);
+      if (capaRutas) capaRutas.remove();
+      capaRutas = L.layerGroup().addTo(mapa);
+      rutas.slice(1).forEach(ru => L.geoJSON(ru.geometry, { style: { color: "#8a9a92", weight: 5, opacity: .7, dashArray: "6 8" } }).addTo(capaRutas));
+      const mejor = L.geoJSON(rutas[0].geometry, { style: { color: "#0e805b", weight: 7 } }).addTo(capaRutas);
+      mapa.fitBounds(mejor.getBounds().extend(origen), { padding: [30, 30] });
+      const pasos = rutas[0].legs[0].steps.filter(p => p.name || p.maneuver.type === "arrive").slice(0, 12)
+        .map(p => `<li>${instruccion(p)}</li>`).join("");
+      document.getElementById("ruta").innerHTML = `
+        <div class="ruta"><h2>${texto(agencia.nombre)}</h2>
+          <div class="cifras">${(rutas[0].distance / 1000).toFixed(1)} km · ${Math.round(rutas[0].duration / 60)} min</div>
+          ${rutas.length > 1 ? `<div class="alt">${rutas.length - 1} ruta(s) alternativa(s) en gris: ${rutas.slice(1).map(x => Math.round(x.duration / 60) + " min").join(", ")}</div>` : ""}
+          <ol>${pasos}</ol></div>`;
+    } catch (e) {
+      if (capaRutas) capaRutas.remove();
+      capaRutas = L.layerGroup([L.polyline([origen, destino], { color: "#a33b32", dashArray: "4 6" })]).addTo(mapa);
+      document.getElementById("ruta").innerHTML = `<div class="ruta"><h2>${texto(agencia.nombre)}</h2>
+        <div class="estado error">No se pudo calcular la ruta con OSRM. Distancia en línea recta: ${agencia.km.toFixed(1)} km.</div></div>`;
+    }
+  }
+
+  function instruccion(p) {
+    const giro = { left: "a la izquierda", right: "a la derecha", "slight left": "ligeramente a la izquierda",
+      "slight right": "ligeramente a la derecha", "sharp left": "fuerte a la izquierda", "sharp right": "fuerte a la derecha",
+      straight: "recto", uturn: "en U" }[p.maneuver.modifier] || "";
+    const calle = p.name ? ` por ${texto(p.name)}` : "";
+    switch (p.maneuver.type) {
+      case "depart": return `Sal${calle}`;
+      case "arrive": return "Llegas a la agencia";
+      case "roundabout": case "rotary": return `En la redondel, toma la salida ${p.maneuver.exit ?? ""}${calle}`;
+      default: return `Gira ${giro}${calle}`.replace("Gira recto", "Sigue recto");
+    }
+  }
+
+  /** La app llama a iniciar(urlAgencias, lat, lon). lat/lon en null si no hay ubicación. */
+  async function iniciar(urlAgencias, lat, lon) {
+    mapa = L.map("mapa", { zoomControl: true }).setView(QUITO, 12);
+    L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png",
+      { maxZoom: 19, attribution: "&copy; OpenStreetMap" }).addTo(mapa);
+    mapa.on("click", ev => fijarOrigen([ev.latlng.lat, ev.latlng.lng], "Origen cambiado al punto tocado en el mapa."));
+    try {
+      const r = await fetch(urlAgencias, { headers: { "Accept": "application/json" } });
+      if (!r.ok) throw new Error("HTTP " + r.status);
+      agencias = (await r.json()).filter(a => Math.abs(a.latitud) <= 90 && Math.abs(a.longitud) <= 180);
+    } catch (e) {
+      estado("No se pudieron cargar las agencias desde EurekaBank.", true); return;
+    }
+    agencias.forEach(a => L.marker([a.latitud, a.longitud]).addTo(mapa)
+      .bindPopup(`<b>${texto(a.nombre)}</b><br>${texto(a.direccion)}<br>${texto(a.servicios)}`)
+      .on("click", () => calcularRuta(a)));
+    const cerca = lat != null && lon != null && agencias.some(a => distanciaKm([lat, lon], [a.latitud, a.longitud]) <= 150);
+    if (cerca) fijarOrigen([lat, lon], `${agencias.length} agencias. Ruta desde tu ubicación actual.`);
+    else if (lat != null && lon != null)
+      fijarOrigen(QUITO, "Tu ubicación está a más de 150 km de las agencias (¿emulador?): se usa el centro de Quito. Toca el mapa para cambiar el origen.");
+    else fijarOrigen(QUITO, "Ubicación no disponible: se usa el centro de Quito. Toca el mapa para cambiar el origen.");
+  }
+</script>
+</body>
+</html>

@@ -1,0 +1,6 @@
+<resources>
+    <style name="Theme.EurekaBank" parent="android:Theme.Material.Light.NoActionBar">
+        <item name="android:statusBarColor">#0E805B</item>
+        <item name="android:windowBackground">@color/fondo</item>
+    </style>
+</resources>
