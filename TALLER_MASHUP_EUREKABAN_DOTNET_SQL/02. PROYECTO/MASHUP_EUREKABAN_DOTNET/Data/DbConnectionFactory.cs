@@ -19,13 +19,15 @@ public sealed class DbConnectionFactory
         var configured = _configuration.GetConnectionString("EurekaBank") ?? Value("EUREKA_DB_CONNECTION");
         if (!string.IsNullOrWhiteSpace(configured)) return new SqlConnection(configured);
 
+        // 2) Variables EUREKA_DB_* del proceso o del archivo .env.
         var host = Value("EUREKA_DB_HOST");
         if (string.IsNullOrWhiteSpace(host))
             throw new InvalidOperationException("No se encontró configuración de SQL Server. Configure ConnectionStrings:EurekaBank o EUREKA_DB_HOST, EUREKA_DB_PORT, EUREKA_DB_NAME, EUREKA_DB_USER y EUREKA_DB_PASSWORD en el entorno o en .env.");
 
+        var port = uint.TryParse(Value("EUREKA_DB_PORT"), out var parsedPort) ? parsedPort : 1433;
         var builder = new SqlConnectionStringBuilder
         {
-            DataSource = $"{host},{(uint.TryParse(Value("EUREKA_DB_PORT"), out var port) ? port : 1433)}",
+            DataSource = $"{host},{port}",
             InitialCatalog = Value("EUREKA_DB_NAME") ?? "eurekabank_db",
             UserID = Value("EUREKA_DB_USER") ?? string.Empty,
             Password = Value("EUREKA_DB_PASSWORD") ?? string.Empty,
@@ -37,8 +39,10 @@ public sealed class DbConnectionFactory
         return new SqlConnection(builder.ConnectionString);
     }
 
+    // El .env del proyecto tiene prioridad: las variables EUREKA_DB_* de Windows pueden venir
+    // del proyecto Java (MySQL) y apuntar a otra base con otro usuario.
     private string? Value(string key) =>
-        Environment.GetEnvironmentVariable(key) is { Length: > 0 } value ? value : _dotenv.GetValueOrDefault(key);
+        _dotenv.GetValueOrDefault(key) is { Length: > 0 } value ? value : Environment.GetEnvironmentVariable(key);
 
     private static Dictionary<string, string> LoadDotEnv(string contentRoot)
     {
@@ -64,7 +68,7 @@ public sealed class DbConnectionFactory
         var values = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         foreach (var original in lines)
         {
-            var line = original.Trim().TrimStart('\uFEFF');
+            var line = original.Trim().TrimStart('﻿');
             if (line.Length == 0 || line.StartsWith('#')) continue;
             if (line.StartsWith("export ", StringComparison.Ordinal)) line = line[7..].TrimStart();
             var separator = line.IndexOf('=');

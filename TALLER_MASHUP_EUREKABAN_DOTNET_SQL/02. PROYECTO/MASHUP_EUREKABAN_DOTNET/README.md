@@ -1,49 +1,70 @@
-# EurekaBank en .NET + SQL Server
+# EurekaBank en .NET
 
-Versión ASP.NET Core MVC del proyecto Java EurekaBank. Mantiene las rutas, reglas de negocio, tablas y recursos visuales; usa Microsoft.Data.SqlClient para Amazon RDS for SQL Server.
+Versión ASP.NET Core MVC del proyecto Java EurekaBank, migrada a **SQL Server (Amazon RDS for SQL Server)**. Usa `Microsoft.Data.SqlClient` y reutiliza los estilos y scripts web originales.
 
-## Configurar la conexión
+## Configurar SQL Server
 
-El archivo `.env` va en la carpeta del proyecto (`MASHUP_EUREKABAN_DOTNET`) y puede usar estas variables:
+### 1. Credenciales (`.env`)
 
-```dotenv
-EUREKA_DB_HOST=sqlserver.xxxxxxxxxxxxx.us-east-2.rds.amazonaws.com
+Crear un archivo `.env` junto a `MashupDotnet.csproj` (ya está en `.gitignore`, no se sube al repositorio):
+
+```env
+EUREKA_DB_HOST=tu-instancia.xxxxxx.us-east-2.rds.amazonaws.com
 EUREKA_DB_PORT=1433
 EUREKA_DB_NAME=eurekabank_db
-EUREKA_DB_USER=eureka_app
-EUREKA_DB_PASSWORD=TU_CLAVE
+EUREKA_DB_USER=admin
+EUREKA_DB_PASSWORD=tu_clave
 ```
 
-El proyecto ya carga ese `.env`. La conexión se cifra con `Encrypt=True` y valida el certificado del servidor (`TrustServerCertificate=False`). También acepta `ConnectionStrings:EurekaBank` por User Secrets, con este formato:
+El `.env` tiene prioridad sobre las variables de entorno de Windows (las `EUREKA_DB_*` del proyecto Java apuntan a MySQL); si no hay `.env`, se usan las variables del sistema. Como alternativa se puede definir la cadena completa `ConnectionStrings:EurekaBank` en *User Secrets* (clic derecho al proyecto → **Administrar secretos de usuario**):
 
-```text
-Server=HOST,1433;Initial Catalog=eurekabank_db;User ID=eureka_app;Password=TU_CLAVE;Encrypt=True;TrustServerCertificate=False;
+```json
+{
+  "ConnectionStrings": {
+    "EurekaBank": "Server=HOST,1433;Database=eurekabank_db;User ID=eureka_app;Password=CLAVE;Encrypt=True;TrustServerCertificate=False;"
+  }
+}
 ```
 
-No pongas comillas alrededor del host ni agregues `jdbc:mysql://`. El puerto SQL Server es `1433`. El `.env` está ignorado por Git; no subas la contraseña.
+La conexión va cifrada con TLS y valida el certificado del servidor (`TrustServerCertificate=False`). En Windows, importar el bundle oficial de Amazon RDS de la región de la instancia al almacén **Entidades de certificación raíz de confianza**.
 
-## Preparar la base SQL Server
+### 2. Red en AWS
 
-La base debe llamarse `eurekabank_db`. Si el esquema aún no existe, ejecutar en SSMS/Azure Data Studio los scripts de `database/sqlserver/` en este orden:
+En la instancia RDS: **Public access = Yes** y, en su **Security Group**, una regla de entrada *MSSQL (TCP 1433)* desde tu IP (`Mi IP`).
 
-1. `01_schema.sql`
-2. `02_datos_prueba.sql`
-3. `03_pagos_qr_datos.sql`
-4. `04_agencias.sql`
+### 3. Crear la base de datos
 
-Los scripts `database/*.sql` de la carpeta superior son la versión antigua para MySQL; no los ejecutes en SQL Server. Los scripts de `database/sqlserver/` crean las tablas equivalentes y datos de demostración. Necesitarás permisos de creación de tablas para inicializar la base. Si `eureka_app` solo tiene permisos de uso, pide al administrador de SQL Server que ejecute esos scripts y luego usa `eureka_app` para la aplicación.
+La aplicación no crea ni modifica el esquema. Los scripts T-SQL de `database/` se ejecutan en este orden: `01_schema`, `02_datos_prueba`, (`03_usuario_app`, opcional), `04_pagos_qr`, `05_datos_qr`, `06_agencias`, `07_cuenta_admin`.
+
+La secuencia completa de `database/` incluye la creación del usuario de aplicación y un script de ejecución que lee el `.env`:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File database\ejecutar_scripts.ps1          # prueba la conexión
+powershell -ExecutionPolicy Bypass -File database\ejecutar_scripts.ps1 -Crear   # crea BD, tablas y datos
+```
+
+`-Crear` necesita el usuario maestro (`admin`) en el `.env`: `eureka_app` solo tiene permisos de lectura/escritura de datos. Después de crear la base y ejecutar `03_usuario_app.sql` (con una clave propia que no se sube al repositorio), poner `eureka_app` en el `.env`.
+
+O abriéndolos en SSMS / Azure Data Studio y ejecutándolos en orden (están en UTF-8 con BOM para conservar las tildes).
+
+La carpeta `database/sqlserver/` contiene una secuencia simplificada de cuatro scripts usada en esta guía. Ejecuta una sola de las dos secuencias en una base nueva; ambas crean las mismas tablas principales.
+
+Usuarios de prueba: `jperez` / `Eureka123*`, `mlopez` / `Eureka123*`, `admin` / `Admin123*`.
+
+Diferencias principales respecto a MySQL: `IDENTITY` en lugar de `AUTO_INCREMENT`, `BIT` en lugar de `BOOLEAN`, `DATETIME2` en lugar de `TIMESTAMP`, `NVARCHAR` para texto, `TOP (1)` en lugar de `LIMIT 1` y `WITH (UPDLOCK, ROWLOCK)` en lugar de `FOR UPDATE`.
 
 ## Ejecutar
 
-Abre `MashupDotnet.slnx`, selecciona el proyecto como inicio y pulsa **F5**. Requiere acceso al endpoint RDS por TCP/1433 y acceso a Frankfurter, OSRM, Leaflet y al lector QR para los mashups externos. La cámara requiere `localhost` o HTTPS.
+Seleccionar `MashupDotnet` como proyecto de inicio y usar **F5**. Requiere acceso de red a SQL Server y a Frankfurter, OSRM y Leaflet/QR scanner para sus mashups externos. La cámara del lector QR requiere `localhost` o HTTPS.
 
-## Funcionalidades
+## Funcionalidades migradas
 
-- Inicio de sesión BCrypt y roles CLIENTE/ADMIN.
-- Dashboard, cuentas, depósitos/retiros simulados y movimientos.
-- Conversión informativa con Frankfurter.
-- Escaneo/ingreso de token QR, autorización de pago atómica e idempotente, historial y comprobante imprimible.
-- Panel admin de códigos QR, pagos recibidos e imágenes PNG.
-- Agencias, endpoint público `/api/agencias`, geolocalización y rutas OSRM.
+- Inicio y cierre de sesión con los hashes BCrypt y roles actuales.
+- Dashboard y consultas de cuentas y movimientos.
+- Depósitos y retiros simulados con registro transaccional de movimientos.
+- Conversión informativa de saldos con Frankfurter.
+- Escaneo manual o con cámara, confirmación, pago QR transaccional/idempotente, comprobante imprimible e historial.
+- Panel admin de QR y pagos recibidos; imágenes QR PNG.
+- Mapa de agencias y endpoint público `/api/agencias`, geolocalización, selección por cercanía y rutas alternativas OSRM.
 
-Las rutas conservan las URLs del proyecto Java. Los archivos `estilos.css`, `pagos-qr.css`, `mapa.css` y `mapa.js` se mantienen iguales a los originales.
+Las rutas conservan las URLs del proyecto Java. Los CSS `estilos.css`, `pagos-qr.css`, `mapa.css` y `mapa.js` se mantienen idénticos a los originales.

@@ -1,40 +1,43 @@
--- =====================================================================
--- EurekaBank Mashup - Esquema base (MySQL 8 / Amazon RDS for MySQL)
--- Ejecutar conectado a la instancia RDS con el usuario administrador.
+﻿-- =====================================================================
+-- EurekaBank Mashup - Esquema base (SQL Server / Amazon RDS for SQL Server)
+-- Ejecutar conectado a la instancia RDS con el usuario maestro (admin).
+--
+-- Equivalencias con la versión MySQL:
+--   AUTO_INCREMENT -> IDENTITY(1,1)      BOOLEAN   -> BIT
+--   TIMESTAMP      -> DATETIME2          VARCHAR   -> NVARCHAR (tildes/ñ)
+--   (en SQL Server TIMESTAMP es rowversion, no una fecha)
 -- =====================================================================
 
--- Fuerza UTF-8 aunque el cliente use otra codificación (evita "PÃ©rez").
-SET NAMES utf8mb4;
-
-CREATE DATABASE IF NOT EXISTS eurekabank_db
-CHARACTER SET utf8mb4
-COLLATE utf8mb4_unicode_ci;
+IF DB_ID(N'eurekabank_db') IS NULL
+    CREATE DATABASE eurekabank_db;
+GO
 
 USE eurekabank_db;
+GO
 
 -- ---------------------------------------------------------------------
 -- CLIENTES
 -- ---------------------------------------------------------------------
 CREATE TABLE clientes (
-    id_cliente BIGINT AUTO_INCREMENT PRIMARY KEY,
-    identificacion VARCHAR(20) NOT NULL UNIQUE,
-    nombre VARCHAR(80) NOT NULL,
-    apellido VARCHAR(80) NOT NULL,
-    correo VARCHAR(120) NOT NULL UNIQUE,
-    telefono VARCHAR(20),
-    fecha_registro TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+    id_cliente BIGINT IDENTITY(1,1) PRIMARY KEY,
+    identificacion NVARCHAR(20) NOT NULL UNIQUE,
+    nombre NVARCHAR(80) NOT NULL,
+    apellido NVARCHAR(80) NOT NULL,
+    correo NVARCHAR(120) NOT NULL UNIQUE,
+    telefono NVARCHAR(20),
+    fecha_registro DATETIME2(0) NOT NULL DEFAULT SYSDATETIME()
 );
 
 -- ---------------------------------------------------------------------
 -- USUARIOS (credenciales; password_hash = BCrypt, nunca texto plano)
 -- ---------------------------------------------------------------------
 CREATE TABLE usuarios (
-    id_usuario BIGINT AUTO_INCREMENT PRIMARY KEY,
+    id_usuario BIGINT IDENTITY(1,1) PRIMARY KEY,
     id_cliente BIGINT NOT NULL UNIQUE,
-    username VARCHAR(50) NOT NULL UNIQUE,
-    password_hash VARCHAR(255) NOT NULL,
-    rol VARCHAR(20) NOT NULL DEFAULT 'CLIENTE',
-    activo BOOLEAN NOT NULL DEFAULT TRUE,
+    username NVARCHAR(50) NOT NULL UNIQUE,
+    password_hash NVARCHAR(255) NOT NULL,
+    rol NVARCHAR(20) NOT NULL DEFAULT N'CLIENTE',
+    activo BIT NOT NULL DEFAULT 1,
 
     CONSTRAINT fk_usuario_cliente
     FOREIGN KEY (id_cliente)
@@ -43,17 +46,15 @@ CREATE TABLE usuarios (
 
 -- ---------------------------------------------------------------------
 -- CUENTAS
--- moneda es VARCHAR(3) (el taller usa CHAR(3)): con CHAR, la validación
--- de Hibernate (hbm2ddl.auto=validate) falla porque String -> VARCHAR.
 -- ---------------------------------------------------------------------
 CREATE TABLE cuentas (
-    id_cuenta BIGINT AUTO_INCREMENT PRIMARY KEY,
+    id_cuenta BIGINT IDENTITY(1,1) PRIMARY KEY,
     id_cliente BIGINT NOT NULL,
-    numero_cuenta VARCHAR(30) NOT NULL UNIQUE,
-    tipo VARCHAR(30) NOT NULL,
+    numero_cuenta NVARCHAR(30) NOT NULL UNIQUE,
+    tipo NVARCHAR(30) NOT NULL,
     saldo DECIMAL(15,2) NOT NULL DEFAULT 0.00,
-    moneda VARCHAR(3) NOT NULL DEFAULT 'USD',
-    estado VARCHAR(20) NOT NULL DEFAULT 'ACTIVA',
+    moneda NVARCHAR(3) NOT NULL DEFAULT N'USD',
+    estado NVARCHAR(20) NOT NULL DEFAULT N'ACTIVA',
 
     CONSTRAINT fk_cuenta_cliente
     FOREIGN KEY (id_cliente)
@@ -64,15 +65,16 @@ CREATE TABLE cuentas (
 -- MOVIMIENTOS
 -- ---------------------------------------------------------------------
 CREATE TABLE movimientos (
-    id_movimiento BIGINT AUTO_INCREMENT PRIMARY KEY,
+    id_movimiento BIGINT IDENTITY(1,1) PRIMARY KEY,
     id_cuenta BIGINT NOT NULL,
-    tipo VARCHAR(20) NOT NULL,
+    tipo NVARCHAR(20) NOT NULL,
     valor DECIMAL(15,2) NOT NULL,
-    fecha TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-    descripcion VARCHAR(255),
+    fecha DATETIME2(0) NOT NULL DEFAULT SYSDATETIME(),
+    descripcion NVARCHAR(255),
     saldo_resultante DECIMAL(15,2) NOT NULL,
 
     CONSTRAINT fk_movimiento_cuenta
     FOREIGN KEY (id_cuenta)
     REFERENCES cuentas(id_cuenta)
 );
+GO

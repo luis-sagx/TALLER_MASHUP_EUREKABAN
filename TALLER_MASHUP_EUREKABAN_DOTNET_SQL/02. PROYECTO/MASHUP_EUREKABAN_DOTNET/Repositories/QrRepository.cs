@@ -92,7 +92,8 @@ public sealed class QrRepository(DbConnectionFactory connections)
             await tx.CommitAsync(ct);
             return referencia;
         }
-        catch (SqlException ex) when (ex.Number is 2601 or 2627)
+        // 2627 = violación de UNIQUE constraint, 2601 = violación de índice único (clave_idempotencia / referencia).
+        catch (SqlException ex) when (ex.Number is 2627 or 2601)
         {
             await tx.RollbackAsync(ct); throw new InvalidOperationException("Este pago ya fue procesado anteriormente.", ex);
         }
@@ -104,8 +105,8 @@ public sealed class QrRepository(DbConnectionFactory connections)
         await using var cmd = new SqlCommand("""
             SELECT q.id_qr,q.id_establecimiento,q.token,q.estado,q.fecha_expiracion,
                    e.nombre,e.ruc,e.direccion,e.telefono,e.correo,e.id_cuenta_receptora,e.estado AS establecimiento_estado
-            FROM codigos_qr AS q WITH (UPDLOCK, ROWLOCK)
-            JOIN establecimientos AS e ON e.id_establecimiento=q.id_establecimiento
+            FROM codigos_qr q WITH (UPDLOCK, ROWLOCK)
+            JOIN establecimientos e WITH (UPDLOCK, ROWLOCK) ON e.id_establecimiento=q.id_establecimiento
             WHERE q.token=@token
             """, db, tx);
         cmd.Parameters.AddWithValue("@token", token);
