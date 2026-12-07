@@ -1,170 +1,125 @@
 using MashupDotnet.Data;
+using MashupDotnet.Data.Entities;
 using MashupDotnet.Models;
-using Microsoft.Data.SqlClient;
+using Microsoft.EntityFrameworkCore;
 
 namespace MashupDotnet.Repositories;
 
-public sealed class BankRepository(DbConnectionFactory connections)
+public sealed class BankRepository(BankDbContext db)
 {
     public async Task<Usuario?> BuscarUsuarioAsync(string username, CancellationToken ct = default)
     {
-        await using var db = connections.Create();
-        await db.OpenAsync(ct);
-        await using var cmd = new SqlCommand("""
-            SELECT TOP (1) u.id_usuario, u.id_cliente, u.username, u.password_hash, u.rol, u.activo,
-                   c.nombre, c.apellido, c.identificacion
-            FROM usuarios u JOIN clientes c ON c.id_cliente = u.id_cliente
-            WHERE u.username = @username AND u.activo = 1
-            """, db);
-        cmd.Parameters.AddWithValue("@username", username.Trim());
-        await using var r = await cmd.ExecuteReaderAsync(ct);
-        if (!await r.ReadAsync(ct)) return null;
-        var clienteId = r.GetInt64("id_cliente");
-        var cliente = new Cliente(clienteId, r.GetString("nombre"), r.GetString("apellido"), r.GetString("identificacion"));
-        return new Usuario(r.GetInt64("id_usuario"), clienteId, r.GetString("username"), r.GetString("password_hash"),
-            r.GetString("rol"), r.GetBoolean("activo"), cliente);
+        var user = await db.Usuarios.AsNoTracking()
+            .Include(x => x.Cliente)
+            .FirstOrDefaultAsync(x => x.Username == username.Trim() && x.Activo, ct);
+        return user is null ? null : new Usuario(user.IdUsuario, user.ClienteId, user.Username,
+            user.PasswordHash, user.Rol, user.Activo, ToCliente(user.Cliente));
     }
 
     public async Task<Cliente?> ObtenerClienteAsync(long id, CancellationToken ct = default)
     {
-        await using var db = connections.Create(); await db.OpenAsync(ct);
-        await using var cmd = new SqlCommand("SELECT id_cliente,nombre,apellido,identificacion FROM clientes WHERE id_cliente=@id", db);
-        cmd.Parameters.AddWithValue("@id", id);
-        await using var r = await cmd.ExecuteReaderAsync(ct);
-        return await r.ReadAsync(ct) ? new Cliente(r.GetInt64("id_cliente"), r.GetString("nombre"), r.GetString("apellido"), r.GetString("identificacion")) : null;
+        var cliente = await db.Clientes.AsNoTracking().FirstOrDefaultAsync(x => x.IdCliente == id, ct);
+        return cliente is null ? null : ToCliente(cliente);
     }
 
-    public async Task<List<Cuenta>> ListarCuentasAsync(long clienteId, CancellationToken ct = default)
-    {
-        await using var db = connections.Create(); await db.OpenAsync(ct);
-        await using var cmd = new SqlCommand("""
-            SELECT id_cuenta,id_cliente,numero_cuenta,tipo,saldo,moneda,estado
-            FROM cuentas WHERE id_cliente=@cliente ORDER BY numero_cuenta
-            """, db);
-        cmd.Parameters.AddWithValue("@cliente", clienteId);
-        await using var r = await cmd.ExecuteReaderAsync(ct);
-        var result = new List<Cuenta>();
-        while (await r.ReadAsync(ct)) result.Add(ReadCuenta(r));
-        return result;
-    }
+    public Task<List<Cuenta>> ListarCuentasAsync(long clienteId, CancellationToken ct = default) =>
+        db.Cuentas.AsNoTracking()
+            .Where(x => x.ClienteId == clienteId)
+            .OrderBy(x => x.NumeroCuenta)
+            .Select(x => new Cuenta(x.IdCuenta, x.ClienteId, x.NumeroCuenta, x.Tipo, x.Saldo, x.Moneda, x.Estado))
+            .ToListAsync(ct);
 
     public async Task<Cuenta?> ObtenerCuentaClienteAsync(long cuentaId, long clienteId, CancellationToken ct = default)
     {
-        await using var db = connections.Create(); await db.OpenAsync(ct);
-        await using var cmd = new SqlCommand("""
-            SELECT TOP (1) id_cuenta,id_cliente,numero_cuenta,tipo,saldo,moneda,estado
-            FROM cuentas WHERE id_cuenta=@cuenta AND id_cliente=@cliente
-            """, db);
-        cmd.Parameters.AddWithValue("@cuenta", cuentaId); cmd.Parameters.AddWithValue("@cliente", clienteId);
-        await using var r = await cmd.ExecuteReaderAsync(ct);
-        return await r.ReadAsync(ct) ? ReadCuenta(r) : null;
+        var cuenta = await db.Cuentas.AsNoTracking()
+            .FirstOrDefaultAsync(x => x.IdCuenta == cuentaId && x.ClienteId == clienteId, ct);
+        return cuenta is null ? null : new Cuenta(cuenta.IdCuenta, cuenta.ClienteId, cuenta.NumeroCuenta,
+            cuenta.Tipo, cuenta.Saldo, cuenta.Moneda, cuenta.Estado);
     }
 
-    public async Task<List<Movimiento>> ListarMovimientosAsync(long clienteId, CancellationToken ct = default)
-    {
-        await using var db = connections.Create(); await db.OpenAsync(ct);
-        await using var cmd = new SqlCommand("""
-            SELECT m.id_movimiento,m.fecha,c.numero_cuenta,m.tipo,m.descripcion,m.valor,m.saldo_resultante
-            FROM movimientos m JOIN cuentas c ON c.id_cuenta=m.id_cuenta
-            WHERE c.id_cliente=@cliente ORDER BY m.fecha DESC,m.id_movimiento DESC
-            """, db);
-        cmd.Parameters.AddWithValue("@cliente", clienteId);
-        await using var r = await cmd.ExecuteReaderAsync(ct);
-        var result = new List<Movimiento>();
-        while (await r.ReadAsync(ct)) result.Add(new Movimiento(r.GetInt64("id_movimiento"), r.GetDateTime("fecha"),
-            r.GetString("numero_cuenta"), r.GetString("tipo"), r.IsDBNull("descripcion") ? null : r.GetString("descripcion"),
-            r.GetDecimal("valor"), r.GetDecimal("saldo_resultante")));
-        return result;
-    }
+    public Task<List<Movimiento>> ListarMovimientosAsync(long clienteId, CancellationToken ct = default) =>
+        db.Movimientos.AsNoTracking()
+            .Where(x => x.Cuenta.ClienteId == clienteId)
+            .OrderByDescending(x => x.Fecha)
+            .ThenByDescending(x => x.IdMovimiento)
+            .Select(x => new Movimiento(x.IdMovimiento, x.Fecha, x.Cuenta.NumeroCuenta, x.Tipo,
+                x.Descripcion, x.Valor, x.SaldoResultante))
+            .ToListAsync(ct);
 
     public async Task OperarCuentaAsync(long cuentaId, long clienteId, decimal monto, bool deposito, CancellationToken ct = default)
     {
         ValidarImporte(monto);
-        await using var db = connections.Create(); await db.OpenAsync(ct);
-        await using var tx = await db.BeginTransactionAsync(ct);
+        await using var tx = await db.Database.BeginTransactionAsync(ct);
         try
         {
-            await using var select = new SqlCommand("SELECT saldo,estado FROM cuentas WITH (UPDLOCK, ROWLOCK) WHERE id_cuenta=@cuenta AND id_cliente=@cliente", db, (SqlTransaction)tx);
-            select.Parameters.AddWithValue("@cuenta", cuentaId); select.Parameters.AddWithValue("@cliente", clienteId);
-            decimal saldo; string estado;
-            await using (var r = await select.ExecuteReaderAsync(ct))
+            // Se conserva el bloqueo de fila de SQL Server para evitar retiros simultáneos sobre saldo obsoleto.
+            var cuenta = await db.Cuentas
+                .FromSqlInterpolated($"SELECT * FROM dbo.cuentas WITH (UPDLOCK, ROWLOCK) WHERE id_cuenta = {cuentaId} AND id_cliente = {clienteId}")
+                .SingleOrDefaultAsync(ct);
+            if (cuenta is null) throw new InvalidOperationException("No se encontró una cuenta activa de este cliente.");
+            if (cuenta.Estado != "ACTIVA") throw new InvalidOperationException("La cuenta está inactiva.");
+            if (!deposito && cuenta.Saldo < monto) throw new InvalidOperationException("Saldo insuficiente.");
+
+            var nuevoSaldo = deposito ? cuenta.Saldo + monto : cuenta.Saldo - monto;
+            cuenta.Saldo = nuevoSaldo;
+            db.Movimientos.Add(new MovimientoEntity
             {
-                if (!await r.ReadAsync(ct)) throw new InvalidOperationException("No se encontró una cuenta activa de este cliente.");
-                saldo = r.GetDecimal("saldo"); estado = r.GetString("estado");
-            }
-            if (estado != "ACTIVA") throw new InvalidOperationException("La cuenta está inactiva.");
-            if (!deposito && saldo < monto) throw new InvalidOperationException("Saldo insuficiente.");
-            var nuevoSaldo = deposito ? saldo + monto : saldo - monto;
-            await using (var update = new SqlCommand("UPDATE cuentas SET saldo=@saldo WHERE id_cuenta=@cuenta", db, (SqlTransaction)tx))
-            {
-                update.Parameters.AddWithValue("@saldo", nuevoSaldo); update.Parameters.AddWithValue("@cuenta", cuentaId);
-                await update.ExecuteNonQueryAsync(ct);
-            }
-            await using (var insert = new SqlCommand("""
-                INSERT INTO movimientos(id_cuenta,tipo,valor,descripcion,saldo_resultante)
-                VALUES(@cuenta,@tipo,@valor,@descripcion,@saldo)
-                """, db, (SqlTransaction)tx))
-            {
-                insert.Parameters.AddWithValue("@cuenta", cuentaId); insert.Parameters.AddWithValue("@tipo", deposito ? "DEPOSITO" : "RETIRO");
-                insert.Parameters.AddWithValue("@valor", monto); insert.Parameters.AddWithValue("@descripcion", deposito ? "Depósito simulado" : "Retiro simulado");
-                insert.Parameters.AddWithValue("@saldo", nuevoSaldo); await insert.ExecuteNonQueryAsync(ct);
-            }
+                CuentaId = cuentaId,
+                Tipo = deposito ? "DEPOSITO" : "RETIRO",
+                Valor = monto,
+                Fecha = DateTime.Now,
+                Descripcion = deposito ? "Depósito simulado" : "Retiro simulado",
+                SaldoResultante = nuevoSaldo
+            });
+
+            await db.SaveChangesAsync(ct);
             await tx.CommitAsync(ct);
         }
-        catch { await tx.RollbackAsync(ct); throw; }
+        catch
+        {
+            await tx.RollbackAsync(ct);
+            throw;
+        }
     }
 
-    public async Task<List<CodigoQrView>> ListarCodigosQrVigentesAsync(CancellationToken ct = default)
-    {
-        await using var db = connections.Create(); await db.OpenAsync(ct);
-        await using var cmd = new SqlCommand("""
-            SELECT q.id_qr,q.token,e.nombre,e.ruc FROM codigos_qr q
-            JOIN establecimientos e ON e.id_establecimiento=q.id_establecimiento
-            WHERE q.estado='ACTIVO' AND e.estado='ACTIVO' AND (q.fecha_expiracion IS NULL OR q.fecha_expiracion>CURRENT_TIMESTAMP)
-            ORDER BY e.nombre
-            """, db);
-        await using var r = await cmd.ExecuteReaderAsync(ct);
-        var result = new List<CodigoQrView>();
-        while (await r.ReadAsync(ct)) result.Add(new CodigoQrView(r.GetInt64("id_qr"), r.GetString("token"), r.GetString("nombre"), r.GetString("ruc")));
-        return result;
-    }
+    public Task<List<CodigoQrView>> ListarCodigosQrVigentesAsync(CancellationToken ct = default) =>
+        db.CodigosQr.AsNoTracking()
+            .Where(x => x.Estado == "ACTIVO" && x.Establecimiento.Estado == "ACTIVO" &&
+                        (x.FechaExpiracion == null || x.FechaExpiracion > DateTime.Now))
+            .OrderBy(x => x.Establecimiento.Nombre)
+            .Select(x => new CodigoQrView(x.IdQr, x.Token, x.Establecimiento.Nombre, x.Establecimiento.Ruc))
+            .ToListAsync(ct);
 
-    public async Task<List<Pago>> ListarPagosClienteAsync(long clienteId, CancellationToken ct = default) =>
-        await ListarPagosAsync("WHERE p.id_cliente=@cliente", clienteId, ct);
+    public Task<List<Pago>> ListarPagosClienteAsync(long clienteId, CancellationToken ct = default) =>
+        ListarPagosAsync(clienteId, null, ct);
 
-    public async Task<List<Pago>> ListarTodosPagosAsync(CancellationToken ct = default) => await ListarPagosAsync("", null, ct);
+    public Task<List<Pago>> ListarTodosPagosAsync(CancellationToken ct = default) =>
+        ListarPagosAsync(null, null, ct);
 
     public async Task<Pago?> BuscarComprobanteAsync(string referencia, long clienteId, bool esAdmin, CancellationToken ct = default)
     {
-        var rows = await ListarPagosAsync(esAdmin ? "WHERE p.referencia=@ref" : "WHERE p.referencia=@ref AND p.id_cliente=@cliente", clienteId, ct, referencia);
-        return rows.FirstOrDefault();
+        var pagos = await ListarPagosAsync(esAdmin ? null : clienteId, referencia, ct);
+        return pagos.FirstOrDefault();
     }
 
-    private async Task<List<Pago>> ListarPagosAsync(string where, long? clienteId, CancellationToken ct, string? referencia = null)
+    private Task<List<Pago>> ListarPagosAsync(long? clienteId, string? referencia, CancellationToken ct)
     {
-        await using var db = connections.Create(); await db.OpenAsync(ct);
-        await using var cmd = new SqlCommand($"""
-            SELECT p.id_pago,p.referencia,p.id_cliente,CONCAT(c.nombre,' ',c.apellido) AS cliente_nombre,
-                   co.numero_cuenta,e.nombre AS establecimiento,e.ruc,p.importe,p.moneda,p.estado,p.fecha_pago
-            FROM pagos p JOIN clientes c ON c.id_cliente=p.id_cliente
-            JOIN cuentas co ON co.id_cuenta=p.id_cuenta_origen
-            JOIN establecimientos e ON e.id_establecimiento=p.id_establecimiento
-            {where} ORDER BY COALESCE(p.fecha_pago,p.fecha_creacion) DESC,p.id_pago DESC
-            """, db);
-        if (clienteId.HasValue) cmd.Parameters.AddWithValue("@cliente", clienteId.Value);
-        if (referencia is not null) cmd.Parameters.AddWithValue("@ref", referencia);
-        await using var r = await cmd.ExecuteReaderAsync(ct);
-        var result = new List<Pago>();
-        while (await r.ReadAsync(ct)) result.Add(ReadPago(r));
-        return result;
+        var query = db.Pagos.AsNoTracking().AsQueryable();
+        if (clienteId.HasValue) query = query.Where(x => x.ClienteId == clienteId.Value);
+        if (referencia is not null) query = query.Where(x => x.Referencia == referencia);
+
+        return query
+            .OrderByDescending(x => x.FechaPago ?? x.FechaCreacion)
+            .ThenByDescending(x => x.IdPago)
+            .Select(x => new Pago(x.IdPago, x.Referencia, x.ClienteId,
+                x.Cliente.Nombre + " " + x.Cliente.Apellido, x.CuentaOrigen.NumeroCuenta,
+                x.Establecimiento.Nombre, x.Establecimiento.Ruc, x.Importe, x.Moneda,
+                x.Estado, x.FechaPago))
+            .ToListAsync(ct);
     }
 
-    public static Cuenta ReadCuenta(SqlDataReader r) => new(r.GetInt64("id_cuenta"), r.GetInt64("id_cliente"),
-        r.GetString("numero_cuenta"), r.GetString("tipo"), r.GetDecimal("saldo"), r.GetString("moneda"), r.GetString("estado"));
-
-    public static Pago ReadPago(SqlDataReader r) => new(r.GetInt64("id_pago"), r.GetString("referencia"), r.GetInt64("id_cliente"),
-        r.GetString("cliente_nombre"), r.GetString("numero_cuenta"), r.GetString("establecimiento"), r.GetString("ruc"),
-        r.GetDecimal("importe"), r.GetString("moneda"), r.GetString("estado"), r.IsDBNull("fecha_pago") ? null : r.GetDateTime("fecha_pago"));
+    private static Cliente ToCliente(ClienteEntity x) =>
+        new(x.IdCliente, x.Nombre, x.Apellido, x.Identificacion);
 
     public static void ValidarImporte(decimal monto)
     {

@@ -1,8 +1,18 @@
 # EurekaBank en .NET
 
-Versión ASP.NET Core MVC del proyecto Java EurekaBank, migrada a **SQL Server (Amazon RDS for SQL Server)**. Usa `Microsoft.Data.SqlClient` y reutiliza los estilos y scripts web originales.
+Versión ASP.NET Core MVC del proyecto Java EurekaBank, migrada a **SQL Server (Amazon RDS for SQL Server)**. Los repositorios usan Entity Framework Core con el proveedor oficial de SQL Server; se conservan las rutas, reglas y recursos visuales.
 
 ## Configurar SQL Server
+
+### URL pública para pagos QR
+
+Agrega la URL base pública de tu túnel al `.env` (sin una ruta final):
+
+```env
+EUREKA_PUBLIC_BASE_URL=https://tu-subdominio.ngrok-free.app
+```
+
+La imagen QR codifica la URL completa `/pago/qr?token=...`. Si cambia la dirección del túnel, actualiza esta variable y reinicia la aplicación; los QR se generan nuevamente al solicitar su imagen. Al escanearlo sin sesión, el inicio de sesión devuelve al pago QR.
 
 ### 1. Credenciales (`.env`)
 
@@ -27,6 +37,8 @@ El `.env` tiene prioridad sobre las variables de entorno de Windows (las `EUREKA
 ```
 
 La conexión va cifrada con TLS y valida el certificado del servidor (`TrustServerCertificate=False`). En Windows, importar el bundle oficial de Amazon RDS de la región de la instancia al almacén **Entidades de certificación raíz de confianza**.
+
+El acceso a datos usa `BankDbContext` y entidades EF Core que se mapean al esquema SQL Server existente. No se ejecutan migraciones automáticas ni se modifica el esquema de RDS al iniciar la aplicación.
 
 ### 2. Red en AWS
 

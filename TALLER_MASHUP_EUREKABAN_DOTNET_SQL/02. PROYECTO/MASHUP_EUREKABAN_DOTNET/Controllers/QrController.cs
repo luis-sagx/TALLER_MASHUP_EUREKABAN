@@ -17,7 +17,11 @@ public sealed class QrController(QrRepository qr, BankRepository bank) : Control
     [HttpGet("pago/qr")]
     public async Task<IActionResult> Confirmar(string? token, CancellationToken ct)
     {
-        if (!ClienteId.HasValue) return Redirect("/login");
+        if (!ClienteId.HasValue)
+        {
+            var returnUrl = "/pago/qr?token=" + Uri.EscapeDataString(token ?? string.Empty);
+            return Redirect("/login?returnUrl=" + Uri.EscapeDataString(returnUrl));
+        }
         if (!Guid.TryParseExact(token, "D", out _)) return View("ErrorPago", "El código QR no tiene un formato válido.");
         var codigo = await qr.BuscarVigenteAsync(token!, ct);
         if (codigo is null) return View("ErrorPago", "El código QR no existe, está inactivo o ha expirado.");

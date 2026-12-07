@@ -14,10 +14,10 @@ public sealed class DbConnectionFactory
         _dotenv = LoadDotEnv(environment.ContentRootPath);
     }
 
-    public SqlConnection Create()
+    public string CreateConnectionString()
     {
         var configured = _configuration.GetConnectionString("EurekaBank") ?? Value("EUREKA_DB_CONNECTION");
-        if (!string.IsNullOrWhiteSpace(configured)) return new SqlConnection(configured);
+        if (!string.IsNullOrWhiteSpace(configured)) return configured;
 
         // 2) Variables EUREKA_DB_* del proceso o del archivo .env.
         var host = Value("EUREKA_DB_HOST");
@@ -36,13 +36,30 @@ public sealed class DbConnectionFactory
             ConnectTimeout = 15,
             PersistSecurityInfo = false
         };
-        return new SqlConnection(builder.ConnectionString);
+        return builder.ConnectionString;
+    }
+
+    public string CreatePublicUrl(string relativePathAndQuery)
+    {
+        var configured = Value("EUREKA_PUBLIC_BASE_URL")?.Trim();
+        if (!Uri.TryCreate(configured, UriKind.Absolute, out var baseUri) ||
+            (baseUri.Scheme != Uri.UriSchemeHttp && baseUri.Scheme != Uri.UriSchemeHttps) ||
+            !string.IsNullOrEmpty(baseUri.Query) || !string.IsNullOrEmpty(baseUri.Fragment))
+        {
+            throw new InvalidOperationException(
+                "Configure EUREKA_PUBLIC_BASE_URL en .env con la URL pública base del túnel, por ejemplo https://abc.ngrok-free.app.");
+        }
+
+        var normalizedBase = new Uri(configured.TrimEnd('/') + "/", UriKind.Absolute);
+        return new Uri(normalizedBase, relativePathAndQuery.TrimStart('/')).AbsoluteUri;
     }
 
     // El .env del proyecto tiene prioridad: las variables EUREKA_DB_* de Windows pueden venir
     // del proyecto Java (MySQL) y apuntar a otra base con otro usuario.
     private string? Value(string key) =>
-        _dotenv.GetValueOrDefault(key) is { Length: > 0 } value ? value : Environment.GetEnvironmentVariable(key);
+        _dotenv.GetValueOrDefault(key) is { Length: > 0 } value
+            ? value
+            : _configuration[key] is { Length: > 0 } configured ? configured : Environment.GetEnvironmentVariable(key);
 
     private static Dictionary<string, string> LoadDotEnv(string contentRoot)
     {

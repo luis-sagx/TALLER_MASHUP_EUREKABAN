@@ -1,3 +1,6 @@
+using MashupDotnet.Data;
+using Microsoft.EntityFrameworkCore;
+
 var builder = WebApplication.CreateBuilder(args);
 
 builder.Services.AddControllersWithViews();
@@ -10,7 +13,9 @@ builder.Services.AddSession(options =>
     options.IdleTimeout = TimeSpan.FromMinutes(30);
 });
 builder.Services.AddHttpClient<MashupDotnet.Services.ConversionService>(client => client.Timeout = TimeSpan.FromSeconds(12));
-builder.Services.AddSingleton<MashupDotnet.Data.DbConnectionFactory>();
+builder.Services.AddSingleton<DbConnectionFactory>();
+builder.Services.AddDbContext<BankDbContext>((services, options) =>
+    options.UseSqlServer(services.GetRequiredService<DbConnectionFactory>().CreateConnectionString()));
 builder.Services.AddScoped<MashupDotnet.Repositories.BankRepository>();
 builder.Services.AddScoped<MashupDotnet.Repositories.QrRepository>();
 builder.Services.AddScoped<MashupDotnet.Repositories.AgencyRepository>();
