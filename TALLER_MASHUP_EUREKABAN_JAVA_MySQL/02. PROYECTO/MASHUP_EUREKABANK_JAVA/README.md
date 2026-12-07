@@ -207,5 +207,6 @@ La app móvil `../CLIMOV_EUREKABANK_JAVA` consume JSON en `http://localhost:8080
 | GET | `/qr?contenido=` | Valida el texto del QR y emite la clave de idempotencia |
 | POST | `/pagos` | `{token, cuentaId, importe, claveIdempotencia}` → comprobante |
 | GET | `/pagos` | Historial (cliente) o pagos recibidos (admin) |
+| GET | `/qr/codigos` | (admin) QR vigentes de los comercios con su imagen PNG en Base64 |
 
 Errores: `{"error": "mensaje"}` con 400 (datos), 401 (sin sesión), 403 (cuenta ajena), 404 (QR no vigente), 409 (pago ya procesado) o 502 (Frankfurter caído). Las agencias siguen en `GET /api/agencias` (público).

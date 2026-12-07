@@ -93,6 +93,9 @@ object EurekaApi {
 
     suspend fun pagos(): List<Pago> = llamar("GET", "pagos")
 
+    /** Códigos QR de los comercios para mostrarlos al cliente (solo ADMIN). */
+    suspend fun codigosQr(): List<CodigoQr> = llamar("GET", "qr/codigos")
+
     // ------------------------------------------------------------------ HTTP
 
     private suspend inline fun <reified T> llamar(

@@ -1,5 +1,8 @@
 package ec.edu.monster.climov.ui.screens
 
+import android.graphics.BitmapFactory
+import android.util.Base64
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -38,6 +41,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -47,6 +51,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.FilterQuality
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.text.font.FontFamily
+import ec.edu.monster.climov.data.CodigoQr
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
@@ -148,6 +156,9 @@ fun InicioScreen(navegar: (String) -> Unit, alSalir: () -> Unit) {
                     )
                 }
             }
+            if (usuario?.esAdmin == true) {
+                item(span = { androidx.compose.foundation.lazy.grid.GridItemSpan(2) }) { CodigosQrComercios() }
+            }
             items(opciones) { o ->
                 Tarjeta(Modifier.clickable { navegar(o.ruta) }) {
                     Box(Modifier.size(42.dp).background(Colores.Menta, RoundedCornerShape(12.dp)), contentAlignment = Alignment.Center) {
@@ -158,6 +169,47 @@ fun InicioScreen(navegar: (String) -> Unit, alSalir: () -> Unit) {
                 }
             }
         }
+    }
+}
+
+/** Igual que el panel web del administrador: los QR que el cliente escanea para pagar al comercio. */
+@Composable
+private fun CodigosQrComercios() {
+    var codigos by remember { mutableStateOf<List<CodigoQr>?>(null) }
+    var error by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(Unit) {
+        try { codigos = EurekaApi.codigosQr() } catch (e: ApiException) { error = e.message }
+    }
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Seccion("Códigos QR de los comercios")
+        Text("El cliente escanea estos códigos desde Pagar con QR para pagar al comercio.",
+            color = Colores.Gris, style = MaterialTheme.typography.bodySmall)
+        val lista = codigos
+        when {
+            error != null -> Aviso(error ?: "", error = true)
+            lista == null -> CircularProgressIndicator(color = Colores.Verde)
+            lista.isEmpty() -> Aviso("No hay códigos QR activos.")
+            else -> lista.forEach { TarjetaQr(it) }
+        }
+        Spacer(Modifier.height(4.dp))
+    }
+}
+
+@Composable
+private fun TarjetaQr(codigo: CodigoQr) {
+    val imagen = remember(codigo.imagen) {
+        val bytes = Base64.decode(codigo.imagen, Base64.DEFAULT)
+        BitmapFactory.decodeByteArray(bytes, 0, bytes.size)?.asImageBitmap()
+    }
+    Tarjeta(Modifier.fillMaxWidth()) {
+        if (imagen != null) {
+            Image(imagen, contentDescription = "Código QR de ${codigo.establecimiento.nombre}",
+                filterQuality = FilterQuality.None,
+                modifier = Modifier.size(240.dp).align(Alignment.CenterHorizontally).background(Color.White))
+        }
+        Text(codigo.establecimiento.nombre, fontWeight = FontWeight.Bold)
+        Text("RUC ${codigo.establecimiento.ruc}", color = Colores.Gris, style = MaterialTheme.typography.bodySmall)
+        Text(codigo.token, fontFamily = FontFamily.Monospace, style = MaterialTheme.typography.bodySmall)
     }
 }
 

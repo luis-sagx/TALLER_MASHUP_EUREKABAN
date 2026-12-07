@@ -40,6 +40,9 @@ data class Conversion(
 
 data class Establecimiento(val nombre: String, val ruc: String, val direccion: String?)
 
+/** Código QR vigente de un comercio (solo ADMIN); imagen = PNG en Base64. */
+data class CodigoQr(val id: Long, val token: String, val establecimiento: Establecimiento, val imagen: String)
+
 /** QR validado por el servidor, con la clave de idempotencia para confirmar el pago. */
 data class QrValidado(val token: String, val claveIdempotencia: String, val establecimiento: Establecimiento)
 

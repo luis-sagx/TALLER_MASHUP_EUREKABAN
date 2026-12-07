@@ -2,6 +2,8 @@ package ec.edu.monster.controller;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import ec.edu.monster.integration.QRGenerator;
+import ec.edu.monster.model.CodigoQR;
 import ec.edu.monster.model.Cuenta;
 import ec.edu.monster.model.Establecimiento;
 import ec.edu.monster.model.Movimiento;
@@ -22,9 +24,11 @@ import jakarta.servlet.http.HttpSession;
 import java.io.IOException;
 import java.math.BigDecimal;
 import java.time.format.DateTimeFormatter;
+import java.util.Base64;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.UUID;
 import java.util.logging.Level;
 import java.util.logging.Logger;
@@ -48,6 +52,7 @@ import org.hibernate.Hibernate;
  * GET  /api/movil/conversion?cuentaId=&moneda=
  * GET  /api/movil/qr?contenido=   (texto leído del QR: emite la clave de idempotencia)
  * POST /api/movil/pagos        {token, cuentaId, importe, claveIdempotencia}
+ * GET  /api/movil/qr/codigos   (ADMIN) códigos QR vigentes de los comercios, con su imagen PNG en Base64
  * GET  /api/movil/pagos        (cliente: sus pagos; admin: pagos recibidos)
  */
 @WebServlet("/api/movil/*")
@@ -69,6 +74,7 @@ public class ApiMovilServlet extends ServletBase {
     private final transient QRService qr = new QRService();
     private final transient PagoService pagos = new PagoService();
     private final transient PagoRepository pagoRepositorio = new PagoRepository();
+    private final transient QRGenerator generadorQR = new QRGenerator();
 
     /** Error de la API con su código HTTP. */
     private static final class ApiError extends RuntimeException {
@@ -89,6 +95,7 @@ public class ApiMovilServlet extends ServletBase {
             case "/monedas" -> MONEDAS;
             case "/conversion" -> convertir(req);
             case "/qr" -> validarQR(req);
+            case "/qr/codigos" -> codigosQR(req);
             case "/pagos" -> historial(req);
             default -> throw new ApiError(HttpServletResponse.SC_NOT_FOUND, "Recurso no encontrado.");
         });
@@ -240,6 +247,31 @@ public class ApiMovilServlet extends ServletBase {
         return mapa("token", token, "claveIdempotencia", clave,
             "establecimiento", mapa("nombre", comercio.getNombre(), "ruc", comercio.getRuc(),
                 "direccion", comercio.getDireccion()));
+    }
+
+    /** Códigos QR vigentes de los comercios (lo mismo que muestra el panel web del administrador). */
+    private Object codigosQR(HttpServletRequest req) {
+        clienteId(req);
+        if (!SesionUtil.esAdmin(req)) {
+            throw new ApiError(HttpServletResponse.SC_FORBIDDEN, "Solo el administrador puede ver los códigos QR de los comercios.");
+        }
+        return qr.listarVigentes().stream().map(c -> {
+            Establecimiento e = c.getEstablecimiento();
+            return mapa("id", c.getIdQR(), "token", c.getToken(),
+                "establecimiento", mapa("nombre", e.getNombre(), "ruc", e.getRuc(), "direccion", e.getDireccion()),
+                "imagen", Base64.getEncoder().encodeToString(imagenQR(req, c)));
+        }).toList();
+    }
+
+    /** Imagen con el enlace público (como la web); sin EUREKA_PUBLIC_BASE_URL usa EUREKABANK|PAY|token. */
+    private byte[] imagenQR(HttpServletRequest req, CodigoQR c) {
+        try {
+            Optional<byte[]> imagen = qr.generarImagen(c.getIdQR(), req.getContextPath());
+            if (imagen.isPresent()) return imagen.get();
+        } catch (IllegalArgumentException | IllegalStateException e) {
+            LOG.fine("QR sin URL pública: " + e.getMessage());
+        }
+        return generadorQR.generarQR("EUREKABANK|PAY|" + c.getToken());
     }
 
     private Object pagar(HttpServletRequest req) throws IOException {
