@@ -7,6 +7,7 @@ import android.content.pm.PackageManager
 import android.location.Location
 import android.location.LocationManager
 import android.os.CancellationSignal
+import android.view.ViewGroup
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -79,6 +80,9 @@ fun AgenciasScreen(alVolver: () -> Unit) {
             factory = { ctx ->
                 @SuppressLint("SetJavaScriptEnabled")
                 val web = WebView(ctx).apply {
+                    // Sin esto el WebView mide lo que su contenido (WRAP_CONTENT) y el mapa, que usa
+                    // alturas en %, queda con 0 px: solo se veía una franja con el texto de estado.
+                    layoutParams = ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
                     settings.javaScriptEnabled = true
                     settings.domStorageEnabled = true
                     webViewClient = object : WebViewClient() {
