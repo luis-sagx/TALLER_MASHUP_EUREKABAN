@@ -113,17 +113,26 @@
     }
   }
 
-  /** La app llama a iniciar(urlAgencias, lat, lon). lat/lon en null si no hay ubicación. */
-  async function iniciar(urlAgencias, lat, lon) {
+  /**
+   * La app llama a iniciar(fuente, lat, lon). fuente = arreglo de agencias ya descargado por la app
+   * (recomendado: no depende de CORS ni del aviso de ngrok) o la URL de /api/agencias.
+   * lat/lon en null si no hay ubicación.
+   */
+  async function iniciar(fuente, lat, lon) {
     mapa = L.map("mapa", { zoomControl: true }).setView(QUITO, 12);
     L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png",
       { maxZoom: 19, attribution: "&copy; OpenStreetMap" }).addTo(mapa);
     mapa.on("click", ev => fijarOrigen([ev.latlng.lat, ev.latlng.lng], "Origen cambiado al punto tocado en el mapa."));
     try {
-      // ngrok-skip-browser-warning: sin ella, ngrok gratuito responde con su página de aviso.
-      const r = await fetch(urlAgencias, { headers: { "Accept": "application/json", "ngrok-skip-browser-warning": "true" } });
-      if (!r.ok) throw new Error("HTTP " + r.status);
-      agencias = (await r.json()).filter(a => Math.abs(a.latitud) <= 90 && Math.abs(a.longitud) <= 180);
+      let lista = fuente;
+      if (typeof fuente === "string") {
+        // ngrok-skip-browser-warning: sin ella, ngrok gratuito responde con su página de aviso.
+        const r = await fetch(fuente, { headers: { "Accept": "application/json", "ngrok-skip-browser-warning": "true" } });
+        if (!r.ok) throw new Error("HTTP " + r.status);
+        lista = await r.json();
+      }
+      if (!Array.isArray(lista)) throw new Error("Sin datos de agencias");
+      agencias = lista.filter(a => Math.abs(a.latitud) <= 90 && Math.abs(a.longitud) <= 180);
     } catch (e) {
       estado("No se pudieron cargar las agencias desde EurekaBank.", true); return;
     }

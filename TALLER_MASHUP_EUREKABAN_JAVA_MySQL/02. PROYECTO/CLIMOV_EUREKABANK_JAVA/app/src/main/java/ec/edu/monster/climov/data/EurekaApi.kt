@@ -96,6 +96,31 @@ object EurekaApi {
     /** Códigos QR de los comercios para mostrarlos al cliente (solo ADMIN). */
     suspend fun codigosQr(): List<CodigoQr> = llamar("GET", "qr/codigos")
 
+    /**
+     * Agencias (endpoint público /api/agencias) como texto JSON para pasarlo al mapa.
+     * Las descarga la app y no el WebView: así no influyen CORS ni la página de aviso de ngrok.
+     */
+    suspend fun agenciasJson(): String = withContext(Dispatchers.IO) {
+        val peticion = Request.Builder().url(urlAgencias)
+            .header("ngrok-skip-browser-warning", "true")
+            .header("Accept", "application/json")
+            .build()
+        try {
+            http.newCall(peticion).execute().use { r ->
+                val texto = r.body?.string().orEmpty()
+                if (!r.isSuccessful) throw ApiException(mensajeError(texto, r.code), r.code)
+                // Se valida y se vuelve a serializar: el texto se inserta como literal en JavaScript.
+                gson.toJson(JsonParser.parseString(texto).asJsonArray)
+            }
+        } catch (e: IOException) {
+            throw ApiException("No se pudo conectar con el servidor EurekaBank ($urlBase). Verifica que Payara esté encendido.", 0)
+        } catch (e: IllegalStateException) {
+            throw ApiException("El servidor no devolvió la lista de agencias.", 0)
+        } catch (e: com.google.gson.JsonParseException) {
+            throw ApiException("El servidor no devolvió la lista de agencias.", 0)
+        }
+    }
+
     // ------------------------------------------------------------------ HTTP
 
     private suspend inline fun <reified T> llamar(

@@ -24,8 +24,10 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
 import androidx.core.location.LocationManagerCompat
+import ec.edu.monster.climov.data.ApiException
 import ec.edu.monster.climov.data.EurekaApi
 import ec.edu.monster.climov.ui.Cargando
+import ec.edu.monster.climov.ui.ErrorConReintento
 import ec.edu.monster.climov.ui.Pantalla
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withTimeoutOrNull
@@ -42,6 +44,13 @@ fun AgenciasScreen(alVolver: () -> Unit) {
     var permisoResuelto by remember { mutableStateOf(tienePermiso(contexto)) }
     var ubicacion by remember { mutableStateOf<Location?>(null) }
     var ubicacionLista by remember { mutableStateOf(false) }
+    var agencias by remember { mutableStateOf<String?>(null) }
+    var error by remember { mutableStateOf<String?>(null) }
+    var intento by remember { mutableStateOf(0) }
+    LaunchedEffect(intento) {
+        error = null
+        try { agencias = EurekaApi.agenciasJson() } catch (e: ApiException) { error = e.message }
+    }
 
     val pedirPermiso = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
         permisoResuelto = true
@@ -59,7 +68,9 @@ fun AgenciasScreen(alVolver: () -> Unit) {
     }
 
     Pantalla("Agencias cercanas", alVolver) { padding ->
-        if (!ubicacionLista) { Cargando(); return@Pantalla }
+        error?.let { ErrorConReintento(it) { intento++ }; return@Pantalla }
+        val datos = agencias
+        if (!ubicacionLista || datos == null) { Cargando(); return@Pantalla }
         val html = remember { contexto.assets.open("mapa_agencias.html").bufferedReader().use { it.readText() } }
         val lat = ubicacion?.latitude?.toString() ?: "null"
         val lon = ubicacion?.longitude?.toString() ?: "null"
@@ -72,7 +83,7 @@ fun AgenciasScreen(alVolver: () -> Unit) {
                     settings.domStorageEnabled = true
                     webViewClient = object : WebViewClient() {
                         override fun onPageFinished(view: WebView, url: String?) {
-                            view.evaluateJavascript("iniciar('${EurekaApi.urlAgencias}', $lat, $lon);", null)
+                            view.evaluateJavascript("iniciar($datos, $lat, $lon);", null)
                         }
                     }
                     loadDataWithBaseURL(EurekaApi.urlBase, html, "text/html", "UTF-8", null)
