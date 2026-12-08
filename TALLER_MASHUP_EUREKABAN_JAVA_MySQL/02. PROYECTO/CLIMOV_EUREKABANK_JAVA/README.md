@@ -30,6 +30,17 @@ El QR se acepta en cualquiera de sus formatos: `EUREKABANK|PAY|<token>`, el enla
 
    y permitir el puerto 8080 en el Firewall de Windows.
 
+### Probar desde otra red (ngrok)
+
+Para que alguien fuera de tu Wi-Fi use la app, publica Payara con el dominio fijo de tu cuenta ngrok (se ve en dashboard.ngrok.com → Domains):
+
+```
+ngrok http --url=TU-DOMINIO.ngrok-free.dev 8080
+gradlew assembleDebug -PapiUrl=https://TU-DOMINIO.ngrok-free.dev/EurekaBankMashup/
+```
+
+La app envía la cabecera `ngrok-skip-browser-warning`, así que la página de aviso de ngrok gratuito no interfiere (tampoco en el mapa). Payara y ngrok deben quedar corriendo mientras la otra persona prueba.
+
 Usuarios de prueba: `jperez` / `Eureka123*`, `mlopez` / `Eureka123*`, `admin` / `Admin123*`.
 QR de prueba: `3f1c9a2e-5b7d-4e8a-9c6f-1a2b3c4d5e6f` (activo), `...000000000001` (inactivo), `...000000000002` (expirado).
 
